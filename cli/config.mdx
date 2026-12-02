@@ -170,7 +170,8 @@ The mode is a local safeguard against accidents and casual changes. It is not an
 ## Workflow
 
 ```bash
-# 1. First migration creates the vault (new vaults start in readonly)
+# 1. First migration creates the vault (new vaults start in readonly,
+#    which locks the schema after this first successful apply)
 chameleon migrate --apply        # review --dry-run first
 
 # 2. Set a password
@@ -233,7 +234,7 @@ chameleon config auth set-password
 
 The password gate is local. If you lose the password and you own the project directory, remove `.chameleon/vault/mode_auth.json` and set a new one. Note that this is also why the mode is not a security boundary.
 
-### Audit mode changes
+### Review mode changes
 
 ```bash
 chameleon journal last 50

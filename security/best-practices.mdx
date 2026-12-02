@@ -142,7 +142,7 @@ Debug output prints parameter values, except those of columns that look like sec
 `integrity.log` records `INIT`, `REGISTER`, `MIGRATE`, `MODE`, `MODE_AUTH` and `SCHEMA_PATH` events. It does not record verification failures, so do not rely on searching it for "violation". Instead:
 
 ```bash
-# Periodic check (cron, CI schedule); exit code 0 = ok, 1 = problem
+# Periodic check (cron, CI schedule); exit code 0 = ok, 5 = integrity failure, 7 = no vault
 chameleon verify > /dev/null || echo "ChameleonDB vault check failed" | mail -s "ChameleonDB alert" you@example.com
 ```
 
@@ -175,7 +175,7 @@ tar -xzf vault-20261103.tar.gz -C /tmp/vault-test
 cd /tmp/vault-test && chameleon verify
 ```
 
-## Audit review
+## History review
 
 ```bash
 chameleon journal last 100        # recent operations

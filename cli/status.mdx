@@ -6,7 +6,7 @@ description: 'Show ChameleonDB project status'
 ## Synopsis
 
 ```bash
-chameleon status
+chameleon status [--json]
 ```
 
 Display current status of schema, vault, and configuration.
@@ -18,6 +18,10 @@ The `status` command shows the current schema version, the vault state and the i
 <Note>
   `status` compares the project schemas (`schema.paths`, merged as `migrate` does) with the version registered in the vault, and reports when it cannot read them.
 </Note>
+
+`status` exits `0` even when the vault integrity check fails; the result is in the output (`Integrity`, or `data.vault.integrity` with `--json`). Use [`chameleon verify`](/cli/verify) when a script needs a failing exit code.
+
+With `--json`, it prints one machine-readable JSON document on stdout. See [Use with coding agents](/guides/agents#machine-readable-output).
 
 ## Examples
 

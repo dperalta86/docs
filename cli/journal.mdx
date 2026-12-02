@@ -1,6 +1,6 @@
 ---
 title: 'chameleon journal'
-description: 'Query and audit operation logs'
+description: 'Read the operation journal and the schema version history'
 ---
 
 ## Synopsis
@@ -19,7 +19,7 @@ The journal is an **append-only log by convention**. It is a file in `.chameleon
 - **Multiple formats** - Table or JSON output
 
 Use the journal to:
-- Audit database changes
+- Review what the CLI did
 - Debug migration issues
 - Track schema evolution
 - Monitor operation performance
@@ -387,7 +387,7 @@ chameleon journal errors
 chameleon journal last 50
 ```
 
-### Audit Schema Changes
+### Review schema changes
 
 ```bash
 # View all schema versions
@@ -509,4 +509,4 @@ If a journal file is corrupted (invalid JSON), the command may fail.
 - [`chameleon status`](/cli/status) - Quick status overview
 - [`chameleon migrate`](/cli/migrate) - Apply migrations (logged to journal)
 - [Schema Vault](/concepts/schema-vault) - Learn about version tracking
-- [Audit Logging](/concepts/schema-vault) - Journal design and guarantees
+- [Vault integrity](/security/vault-integrity) - The vault's event log and its limits

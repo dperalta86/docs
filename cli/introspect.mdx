@@ -42,6 +42,10 @@ Only PostgreSQL is supported.
   ```
 </ParamField>
 
+<ParamField path="--json" type="boolean" default="false">
+  Print one machine-readable JSON document on stdout. See [Use with coding agents](/guides/agents#machine-readable-output).
+</ParamField>
+
 <ParamField path="-f, --force" type="boolean" default="false">
   Overwrite an existing file without asking. No backup is made.
 </ParamField>
@@ -111,7 +115,7 @@ entity Post {
 
 ## Integrity mode
 
-If a Schema Vault exists and the mode is `readonly` (the default), `introspect` is blocked:
+If a Schema Vault exists and the mode is `readonly` (the default), `introspect` is blocked with exit code `4` (`mode_blocked`). This applies as soon as the vault exists, even if only a `migrate --dry-run` created it and nothing was applied:
 
 ```
 ✗ Read Only Paranoid Mode is active - introspection is blocked

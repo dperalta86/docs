@@ -193,7 +193,7 @@ Schema Files:
 All checks passed
 ```
 
-Exit code is `0` when all checks pass and `1` otherwise.
+The exit code is `0` when all checks pass, `5` when an integrity check fails and `7` when there is no vault. `verify` compares the merged schema saved by the last `migrate`, not your files in `schemas/`; use `chameleon status` to see unregistered schema changes.
 
 ### Status and history
 

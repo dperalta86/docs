@@ -37,7 +37,7 @@ chameleon version
 </ParamField>
 
 <ParamField path="CHAMELEON_MODE_PASSWORD" type="string">
-  Mode password for non-interactive use (for example in CI). It is used by `config set mode=...` and `config auth set-password`. Treat it like any other secret.
+  Mode password for non-interactive use (for example in CI). It is used by `config set mode=...`, `config auth set-password` and `migrate --apply --set-mode standard`. Treat it like any other secret.
 </ParamField>
 
 <ParamField path="CHAMELEON_MODE_PASSWORD_NEW" type="string">
@@ -60,9 +60,9 @@ chameleon version
 - [`chameleon migrate`](/cli/migrate) - Preview and apply migrations
 - [`chameleon validate`](/cli/validate) - Validate one schema file
 - [`chameleon introspect`](/cli/introspect) - Generate a schema from an existing PostgreSQL database
-- `chameleon check [file]` - Check a schema file (intended for editor integrations)
+- `chameleon check [file]` - Check a schema file (intended for editor integrations). Its own `--json` flag does not work in v1.3.2-alpha: it fails with `usage_error`.
 
-### Integrity and audit
+### Integrity and history
 
 - [`chameleon verify`](/cli/verify) - Verify the Schema Vault against its recorded hashes
 - [`chameleon status`](/cli/status) - Show schema, vault and mode
@@ -90,13 +90,13 @@ After `chameleon init`:
 │   ├── .gitignore          # Ignores state/, journal/, backups/ and vault/mode_auth.json
 │   ├── state/              # Local state
 │   ├── journal/            # Operation journal
-│   └── backups/
+│   └── backups/            # Reserved: ChameleonDB does not create backups
 ├── schemas/                # Schema files
 │   └── example.cham        # Example schema
 └── CHAMELEON.md
 ```
 
-The Schema Vault (`.chameleon/vault/`) is created by the first `chameleon migrate`.
+The Schema Vault (`.chameleon/vault/`) is created by the first `chameleon migrate`, including `--dry-run`.
 
 ## Common workflows
 
@@ -136,6 +136,10 @@ chameleon journal last    # recent operations
   Verbose output
 </ParamField>
 
+<ParamField path="--json" type="boolean" default="false">
+  Print one machine-readable JSON document on stdout. Supported by `validate`, `status`, `verify`, `migrate` and `introspect`; other commands fail with `usage_error`. See [Use with coding agents](/guides/agents#machine-readable-output).
+</ParamField>
+
 <ParamField path="--help" type="boolean">
   Show help for any command
 
@@ -146,8 +150,21 @@ chameleon journal last    # recent operations
 
 ## Exit codes
 
-- `0` - Success
-- Non-zero - The command failed (for example validation, integrity or connection errors)
+Every command exits with one of these codes, with or without `--json`. With `--json`, the same class is in `errors[].code`.
+
+| Exit code | Error code | Meaning |
+|-----------|------------|---------|
+| `0` | | Success |
+| `1` | `internal_error` | Unexpected failure with no more specific class |
+| `2` | `usage_error` | Wrong flag, argument or command, or a file that does not exist |
+| `3` | `schema_invalid` | The schema does not parse or type-check |
+| `4` | `mode_blocked` | The integrity mode refused the operation |
+| `5` | `integrity_failed` | The vault does not match its hashes, or `mode.json` was edited outside the CLI |
+| `6` | `connection_failed` | The database could not be reached |
+| `7` | `not_initialized` | Not a ChameleonDB project (no configuration or no vault) |
+| `8` | `apply_failed` | The database rejected the migration |
+
+`status` reports a failed integrity check in its output and exits `0`. Use `verify` when a script needs a failing exit code.
 
 ## Getting help
 

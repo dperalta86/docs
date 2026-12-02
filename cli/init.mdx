@@ -16,7 +16,7 @@ Run the initialization wizard to create a new ChameleonDB project with schema fi
 Initializes a ChameleonDB project by creating:
 
 - `.chameleon.yml` - Main configuration file
-- `.chameleon/` - Admin directory (config, state, journal, backups)
+- `.chameleon/` - Admin directory (config, state, journal, and an empty `backups/` reserved for a planned feature)
 - `schemas/` - Directory for schema files
 - `schemas/example.cham` - Example schema, unless `--no-example` or an existing `.cham` file is found
 - `CHAMELEON.md` - Getting started guide
@@ -100,7 +100,14 @@ Next steps:
   chameleon migrate --dry-run
   chameleon migrate --apply
 
+About the mode:
+  The first 'chameleon migrate --apply' leaves the project in readonly mode,
+  which guards against accidental schema changes. You will be asked there
+  whether to set a password and switch to standard mode.
+...
 ```
+
+`journal/` holds the operation journal (see [`chameleon journal`](/cli/journal)), a plain-text record, not an audit system. `backups/` stays empty: it is reserved for a planned feature, and ChameleonDB does not create backups.
 
 ### Initialize in Current Directory
 
@@ -259,13 +266,20 @@ chameleon migrate --apply
 ```
 
 This will:
-- Create the Schema Vault (.chameleon/vault/) on first use
+- Create the Schema Vault (`.chameleon/vault/`) on first use, in `readonly` mode (even with `--dry-run`)
 - Register the schema as v001
 - Run the generated SQL against the database
 
-### 4. Set Mode Password (Recommended)
+### 4. Set a mode password
 
-The vault is created by the first migration, so the password can only be set after it. New vaults start in `readonly`: from then on `migrate` and `introspect` are blocked until you run `chameleon config set mode=standard`.
+`readonly` locks the schema after the first successful apply. In a terminal, `migrate --apply` then offers to set a mode password and switch to `standard`. In a script, pass `--set-mode standard` with the password in `CHAMELEON_MODE_PASSWORD`. Later, or if you declined:
+
+```bash
+chameleon config auth set-password
+chameleon config set mode=standard
+```
+
+`config` commands need the vault, so they fail before the first `migrate`. `introspect` is blocked in `readonly` as soon as the vault exists.
 
 ## Version Control
 
@@ -276,7 +290,7 @@ Commit `.chameleon.yml`, `schemas/` and `CHAMELEON.md`. `init` writes a `.chamel
 ```
 
 <Note>
-  `vault/` is not ignored by default. Its `mode_auth.json` holds the hash of the mode password, so keep that file out of version control. Committing the rest of the vault (manifest, versions, hashes) is optional and gives you a shared audit trail.
+  `vault/` is not ignored by default. Its `mode_auth.json` holds the hash of the mode password, so keep that file out of version control. Committing the rest of the vault (manifest, versions, hashes, `integrity.log`) is optional and gives you a shared history. It also keeps the lock: a fresh clone of a project that was applied elsewhere starts in `readonly`, locked.
 </Note>
 
 ## Troubleshooting

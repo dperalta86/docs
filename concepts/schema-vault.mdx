@@ -161,7 +161,7 @@ These are known gaps. Closing them is tracked in the project roadmap.
 
 1. Do not edit vault files by hand. Use the CLI.
 2. Commit `manifest.json`, `versions/`, `hashes/` and `integrity.log` if you want a shared history. Keep `mode_auth.json` out of version control.
-3. Set a mode password after the first migration.
+3. Set a mode password on the first apply (`migrate --apply` offers it in a terminal; use `--set-mode standard` with `CHAMELEON_MODE_PASSWORD` in scripts), or right after it.
 4. Run `chameleon verify` in CI.
 5. Review changes to `.chameleon/vault/` in code review like any other source change.
 

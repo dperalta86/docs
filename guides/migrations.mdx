@@ -71,7 +71,7 @@ Summary:
   Status:   applied
 ```
 
-The first `--apply` creates the vault and registers `v001`.
+The first `--apply` creates the vault (unless a `--dry-run` already did) and registers `v001`. `readonly` locks the schema after this first **successful** apply. If the first apply fails (exit code `6`, `connection_failed`, or `8`, `apply_failed`), nothing is locked: fix the cause and run it again.
 
 After that apply, an interactive terminal offers to set a mode password and switch to `standard`. Scripts can use:
 

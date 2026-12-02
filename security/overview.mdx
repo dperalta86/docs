@@ -16,7 +16,7 @@ This page describes the security-relevant parts of ChameleonDB, the threats each
 | Query and mutation generation | Binds values as parameters; validates and quotes identifiers | Does not check value types in the query builder |
 | Schema Vault | Records versions with SHA-256 hashes and detects unexpected changes | Does not prevent changes or authenticate who made them |
 | Integrity modes | Gates `migrate` and `introspect` behind a mode and a password | Is not access control; its files are editable |
-| Audit logs | Records vault, migration and mode events | Are plain files; not tamper-proof |
+| Event logs | Record vault, migration and mode events | Are plain files; not tamper-proof |
 | File permissions | You set them (see [Best Practices](/security/best-practices)) | ChameleonDB creates directories `0755` and files `0644`; only the password verifier is `0600` |
 
 ## Layers
@@ -45,7 +45,7 @@ This detects accidental changes and edits made outside the tool. It does **not**
 
 ### 3. Integrity modes
 
-A local gate: in `readonly` (the default after the first migration), `migrate` and `introspect` stop. Leaving `readonly` needs a password. See [Mode Enforcement](/security/mode-enforcement).
+A local gate: in `readonly` (the default), `migrate` stops after the first successful apply, and `introspect` stops once the vault exists. Leaving `readonly` needs a password. See [Mode Enforcement](/security/mode-enforcement).
 
 The mode file and the password verifier are in `.chameleon/vault/`. Anyone who can write there can change them, so this protects against mistakes, not against someone with access to the project directory.
 
@@ -58,7 +58,7 @@ Be precise about the limits:
 - The merged schema file the engine reads is **not compared** with the vault's current hash at startup. `chameleon verify` reports whether they match; the engine does not enforce it.
 - `engine.NewEngineForCLI()` is exported and skips these checks. It exists for the CLI and tests; application code is not technically prevented from using it.
 
-### 5. Audit trail
+### 5. Event logs
 
 `.chameleon/vault/integrity.log` records `INIT`, `REGISTER`, `MIGRATE`, `MODE`, `MODE_AUTH` and `SCHEMA_PATH` events with a UTC timestamp, and the journal in `.chameleon/journal/` records operations. Both are plain files that ChameleonDB only appends to. Nothing prevents someone with file access from editing them, so treat them as an operational record.
 

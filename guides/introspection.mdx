@@ -153,7 +153,8 @@ Not produced, so you add it by hand:
 
 | Mode | `introspect` |
 |------|--------------|
-| `readonly` (default after the first migration) | Blocked |
+| No vault yet | Allowed (no mode to check) |
+| `readonly` (the default once the vault exists, even after only a `--dry-run`) | Blocked |
 | `standard`, `privileged`, `emergency` | Allowed |
 
 Moving out of `readonly` needs the mode password. Moving back does not.
