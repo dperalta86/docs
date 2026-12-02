@@ -5,7 +5,9 @@ description: 'Install ChameleonDB on Linux, macOS, and Windows'
 
 # Installation
 
-ChameleonDB is built from a Rust core and a Go CLI. Prebuilt archives are published on the [releases page](https://github.com/chameleon-db/chameleondb/releases) for Linux (amd64), macOS (universal) and Windows (amd64). On other platforms, build from source.
+ChameleonDB is built from a Rust core and a Go CLI. Prebuilt archives are published on the [releases page](https://github.com/chameleon-db/chameleondb/releases) for Linux (amd64 and arm64), macOS on Apple Silicon (arm64) and Windows (amd64). Intel Macs have no prebuilt archive. On Intel Macs and other platforms, build from source.
+
+Each archive contains the `chameleon` binary, the native library (`libchameleon`), `chameleon.h`, `chameleon.pc`, and the license files: `LICENSE`, `NOTICE` and `THIRD_PARTY_LICENSES` (the licenses of the third-party code compiled into the binaries). Each archive has a `.sha256` file next to it on the releases page.
 
 ## Prerequisites
 
@@ -26,10 +28,14 @@ ChameleonDB is built from a Rust core and a Go CLI. Prebuilt archives are publis
     The script:
     - Detects your platform and architecture
     - Downloads the latest release archive from GitHub
-    - Verifies the archive checksum
+    - Verifies the archive against the `.sha256` file published with the release, and aborts on a mismatch
     - Installs the `chameleon` binary to `/usr/local/bin`, the native library to `/usr/local/lib` and the C header to `/usr/local/include`
 
     It uses `sudo` to write to those directories. To install elsewhere, set `CHAMELEON_INSTALL_DIR` and `CHAMELEON_LIB_DIR` before running it.
+
+    <Note>
+      If no `sha256sum` or `shasum` is available, or the release has no `.sha256` file, the script prints a warning and installs without verifying.
+    </Note>
 
     <Note>
       If `CHAMELEON_LIB_DIR` is not `/usr/local/lib`, export `LD_LIBRARY_PATH` on Linux or `DYLD_LIBRARY_PATH` on macOS with that directory so the runtime can find the shared library.
@@ -54,7 +60,9 @@ ChameleonDB is built from a Rust core and a Go CLI. Prebuilt archives are publis
       <Step title="Extract">
         Extract it with 7-Zip, or from a terminal with `tar -xzf chameleon-windows-amd64.tar.gz`.
 
-        The archive contains `chameleon.exe` and `chameleon.dll` (plus `chameleon.h` and `chameleon.pc`).
+        The archive contains `chameleon.exe` and `chameleon.dll`, plus `chameleon.h`, `chameleon.pc` and the license files (`LICENSE`, `NOTICE`, `THIRD_PARTY_LICENSES`).
+
+        To check the download, compare `(Get-FileHash chameleon-windows-amd64.tar.gz -Algorithm SHA256).Hash` with the value in `chameleon-windows-amd64.sha256`.
 
         <Warning>
           `chameleon.exe` and `chameleon.dll` must stay in the same directory.
@@ -89,9 +97,10 @@ ChameleonDB is built from a Rust core and a Go CLI. Prebuilt archives are publis
 
 <AccordionGroup>
   <Accordion title="Linux (manual)">
-    Download `chameleon-linux-amd64.tar.gz` from the [releases page](https://github.com/chameleon-db/chameleondb/releases). There is no prebuilt arm64 archive for Linux; build from source on that architecture.
+    Download `chameleon-linux-amd64.tar.gz` (or `chameleon-linux-arm64.tar.gz`) and its `.sha256` file from the [releases page](https://github.com/chameleon-db/chameleondb/releases). The archives are built on Ubuntu 22.04, so they need glibc from Ubuntu 22.04, Debian 12 or a newer distribution.
 
     ```bash
+    sha256sum -c chameleon-linux-amd64.sha256
     tar -xzf chameleon-linux-amd64.tar.gz
     sudo cp chameleon /usr/local/bin/
     sudo cp libchameleon.so* /usr/local/lib/
@@ -106,10 +115,11 @@ ChameleonDB is built from a Rust core and a Go CLI. Prebuilt archives are publis
   </Accordion>
 
   <Accordion title="macOS (manual)">
-    Download `chameleon-macos-universal.tar.gz` from the [releases page](https://github.com/chameleon-db/chameleondb/releases). It runs on Intel and Apple Silicon.
+    Download `chameleon-macos-arm64.tar.gz` and its `.sha256` file from the [releases page](https://github.com/chameleon-db/chameleondb/releases). It runs on Apple Silicon only; on an Intel Mac, build from source.
 
     ```bash
-    tar -xzf chameleon-macos-universal.tar.gz
+    shasum -a 256 -c chameleon-macos-arm64.sha256
+    tar -xzf chameleon-macos-arm64.tar.gz
     sudo cp chameleon /usr/local/bin/
     sudo cp libchameleon*.dylib /usr/local/lib/
     sudo cp chameleon.h /usr/local/include/
@@ -194,7 +204,7 @@ The Go library is a supporting component and calls the Rust core through cgo, so
 go get github.com/chameleon-db/chameleondb/chameleon@latest
 ```
 
-You can pin a release, for example `@v1.1.0-alpha`.
+You can pin a release, for example `@v1.3.2-alpha`.
 
 ### Requirements
 

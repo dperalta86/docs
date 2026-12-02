@@ -20,7 +20,7 @@ description: 'Schema-governed database platform with explicit integrity guarante
 
 # Welcome to ChameleonDB
 
-ChameleonDB helps you keep a reliable relationship between the schema you declare, the changes you make to it, and the real state of your database. It treats the schema as a versioned, hash-checked artifact, records every change in a local audit trail, and lets you restrict who may change the schema through integrity modes.
+ChameleonDB helps you keep a reliable relationship between the schema you declare, the changes you make to it, and the real state of your database. It treats the schema as a versioned, hash-checked artifact, records what the CLI does in a local event log, and guards against accidental schema changes with integrity modes.
 
 It is not a database engine and not an ORM. Today it works with PostgreSQL only.
 
@@ -35,7 +35,7 @@ Database systems enforce strong guarantees over data but often treat schema evol
 - **Schema drift** can happen silently over time
 - **Failed migrations** can leave databases in an unknown state
 - **Authority** for schema changes is usually implicit, not enforced
-- **Audit trails** are often external, incomplete, or missing
+- **A record of schema changes** is often external, incomplete, or missing
 
 ## What ChameleonDB does
 
@@ -46,8 +46,8 @@ Database systems enforce strong guarantees over data but often treat schema evol
   <Card title="Integrity Modes" icon="shield-halved">
     Four ring-inspired modes (`readonly`, `standard`, `privileged`, `emergency`) decide whether the CLI allows schema changes. Raising the mode asks for a password.
   </Card>
-  <Card title="Audit Trail" icon="list-check">
-    An append-only log records the events the tool performs, with timestamps and version references.
+  <Card title="Event log" icon="list-check">
+    A plain-text log records the events the CLI performs, with timestamps and version references. ChameleonDB only appends to it; it is not tamper-proof.
   </Card>
   <Card title="Schema Language" icon="file-code">
     Declare entities, fields and relations in `.cham` files; parse and type-check them before anything touches your database.
@@ -86,7 +86,7 @@ Database systems enforce strong guarantees over data but often treat schema evol
     chameleon migrate --apply       # registers v001 in the vault and applies the migration
     ```
 
-    New vaults start in `readonly` mode, which blocks schema changes. See the [Quick Start](/quickstart) for the full flow.
+    New vaults start in `readonly` mode, which locks the schema after the first successful apply. See the [Quick Start](/quickstart) for the full flow.
   </Step>
 
   <Step title="The vault tracks every registered version">
@@ -94,7 +94,7 @@ Database systems enforce strong guarantees over data but often treat schema evol
     .chameleon/vault/
     ├── manifest.json       # current version and history
     ├── mode.json           # current integrity mode
-    ├── integrity.log       # append-only audit trail
+    ├── integrity.log       # event log (plain text)
     ├── versions/
     │   └── v001.json       # snapshot of each registered version
     └── hashes/
@@ -106,10 +106,11 @@ Database systems enforce strong guarantees over data but often treat schema evol
 ## What works today
 
 - **Schema language and checker.** Parse and type-check `.cham` files.
-- **Migration generation for PostgreSQL.** Preview the SQL with `--dry-run`, then apply it. See the warning above about how migrations behave today.
+- **Migration generation for PostgreSQL.** Preview the SQL with `--dry-run`, then apply it. The script is create-only: it does not alter or drop existing tables. ChameleonDB creates no backups and has no rollback.
 - **Schema Vault.** Local versions with SHA-256 hashes and parent references.
 - **Integrity modes.** Four modes that control what the CLI allows.
-- **Integrity verification and audit log.** The vault is checked before operations; events are appended to a log.
+- **Integrity verification and event log.** The vault is checked before operations; events are appended to a plain-text log.
+- **Machine-readable output.** `validate`, `status`, `verify`, `migrate` and `introspect` accept `--json`, and every command exits with a stable exit code. See [Use with coding agents](/guides/agents).
 - **Introspection.** Generate a schema from an existing PostgreSQL database.
 - **Go data-access layer.** A query and mutation builder with field selection, eager loading and write guards. It is a supporting component, and its scope is under review.
 
@@ -163,10 +164,10 @@ chameleon verify                 # check the vault against its recorded hashes
 
 | Mode | Ring | Intended use | Schema changes |
 |------|------|--------------|----------------|
-| `readonly` | R3 | Production (default) | Blocked |
+| `readonly` | R3 | Production (default) | Blocked after the first successful apply |
 | `standard` | R2 | Development teams | Allowed through the normal flow |
-| `privileged` | R1 | DBAs | Allowed directly, logged |
-| `emergency` | R0 | Incident recovery | Allowed with checks relaxed, audited |
+| `privileged` | R1 | DBAs | Allowed, same as `standard` today |
+| `emergency` | R0 | Incident recovery | Allowed, same as `standard` today |
 
 ```bash
 chameleon config get mode
@@ -175,7 +176,7 @@ chameleon config set mode=readonly    # downgrade: no password
 ```
 
 <Warning>
-  The mode password is a local safeguard. Its storage is being reviewed, and it is not a substitute for database roles.
+  The mode password is a local safeguard, stored as an Argon2id verifier in `.chameleon/vault/mode_auth.json`. It is not a substitute for database roles. `standard`, `privileged` and `emergency` differ today only in some `config` operations; see [Integrity modes](/concepts/integrity-modes).
 </Warning>
 
 ### Go data-access layer
@@ -213,7 +214,7 @@ An update or delete without a filter is rejected with a `SafetyError`. See [Muta
 ## Current status
 
 <Note>
-  ChameleonDB **v1.1.0-alpha** is available for early adopters. It is a security release; see the notice at the top of this page.
+  ChameleonDB **v1.3.2-alpha** is the current release, for early adopters. Interfaces and file formats may still change.
 </Note>
 
 ### Roadmap
@@ -237,3 +238,7 @@ Follow the work in the [issues](https://github.com/chameleon-db/chameleondb/issu
 - **Discord**: [https://chameleondb.dev/discord](https://chameleondb.dev/discord)
 - **GitHub Issues**: [https://github.com/chameleon-db/chameleondb/issues](https://github.com/chameleon-db/chameleondb/issues)
 - **Security reports**: private, as described in [SECURITY.md](https://github.com/chameleon-db/chameleondb/blob/main/SECURITY.md)
+
+## License and contributing
+
+ChameleonDB is licensed under the [Apache License 2.0](https://github.com/chameleon-db/chameleondb/blob/main/LICENSE). Contributions are welcome under the [Contributor License Agreement](https://github.com/chameleon-db/chameleondb/blob/main/CLA.md); a bot asks you to sign it on your first pull request. See [CONTRIBUTING.md](https://github.com/chameleon-db/chameleondb/blob/main/CONTRIBUTING.md).

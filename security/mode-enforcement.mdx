@@ -47,7 +47,9 @@ It applies to `migrate --apply`, `--dry-run` and `--check`, and to `introspect`.
 
 ### First migration
 
-`init` does not create the vault. The first `migrate` creates it, in `readonly`, and that migration is **not** blocked, because no version existed when it started. From then on `migrate` stops until you upgrade.
+`init` does not create the vault. The first `migrate` creates it (even `--dry-run`), in `readonly`. `migrate` is **not** blocked until a version has been applied successfully: a dry-run or a failed first apply does not lock anything. After the first successful apply, `migrate` stops until you upgrade. `introspect` stops as soon as the vault exists.
+
+"Applied" is read from `integrity.log` and from `.chameleon/state/`. These are plain files, so someone who edits the log can change the answer ([ADR-0013](https://github.com/chameleon-db/chameleondb/blob/main/docs/adr/0013-mode-and-password-threat-model.md)). Review changes to `.chameleon/vault/` in pull requests.
 
 ## Upgrading and downgrading
 
@@ -106,7 +108,7 @@ readonly
 
 `chameleon status` also shows it.
 
-## Audit
+## Event log
 
 Mode changes and denied attempts go to the journal and to `integrity.log` as `MODE` events; setting a password writes `MODE_AUTH`, and changing schema paths writes `SCHEMA_PATH`:
 

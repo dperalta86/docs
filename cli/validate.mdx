@@ -37,6 +37,10 @@ Validate one schema file for syntax and semantic errors.
 
 ## Flags
 
+<ParamField path="--json" type="boolean" default="false">
+  Print one machine-readable JSON document on stdout. See [Use with coding agents](/guides/agents#machine-readable-output).
+</ParamField>
+
 <ParamField path="-v, --verbose" type="boolean" default="false">
   After a successful validation, print the list of checks that were performed.
 </ParamField>
@@ -136,7 +140,10 @@ schema file not found: missing.cham
 ## Exit codes
 
 - `0` - The schema is valid
-- Non-zero - Validation failed or the file was not found
+- `2` - The file was not found (`usage_error`)
+- `3` - The schema does not parse or type-check (`schema_invalid`)
+
+With `--json`, the same class is in `errors[].code`. See [Exit codes](/cli/overview#exit-codes).
 
 ## Integration with migrate
 

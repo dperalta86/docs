@@ -162,7 +162,7 @@ Schema Files:
 All checks passed
 ```
 
-The exit code is `0` on success and `1` otherwise, so it fits in CI and hooks. A failing version is listed with its issue:
+The exit code is `0` on success, `5` when an integrity check fails and `7` when there is no vault, so it fits in CI and hooks. A failing version is listed with its issue:
 
 ```
   v001 integrity FAILED
@@ -202,7 +202,8 @@ If you have no backup, you can rebuild trust only by deciding which snapshot con
 - **No authentication.** A matching hash proves the files agree with each other, not who wrote them.
 - **Mode consistency check:** `verify`, `migrate` and the Go engine detect `mode.json` that differs from the last mode change in `integrity.log`. This does not cover edits made to both files together.
 - **Not covered by snapshot hashes:** `mode_auth.json` and `integrity.log`.
-- **The merged schema the engine loads is not compared** with the vault's current hash when the engine starts. `chameleon verify` reports it; the engine does not enforce it.
+- **The merged schema the engine loads is not compared** with the vault's current hash when the engine starts. `chameleon verify` reports whether the merged file in `.chameleon/state/` matches; the engine does not enforce it.
+- **Your `schemas/` files are not checked by `verify`.** It reads the merged file saved by the last `migrate`. Use `chameleon status` to see schema changes that are not registered.
 - **Permissions.** Vault directories are created `0755` and files `0644`. Tighten them yourself (see [Best Practices](/security/best-practices)).
 - **No automatic rollback or repair.**
 

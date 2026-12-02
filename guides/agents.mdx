@@ -26,7 +26,7 @@ Use `--no-input` for automation. It prevents prompts and is also used automatica
 
 ## Machine-readable output
 
-Commands that support machine-readable output use `--json`. Text meant for people is not written to stdout in this mode.
+`validate`, `status`, `verify`, `migrate` and `introspect` accept `--json`. In this mode, stdout holds one JSON document and nothing else; text meant for people goes to stderr. Other commands fail with `usage_error` when given `--json`.
 
 ```bash
 chameleon validate --json
@@ -36,7 +36,6 @@ chameleon migrate --check --json
 chameleon migrate --dry-run --json
 chameleon migrate --apply --json
 chameleon introspect --json
-chameleon check --json
 ```
 
 The output envelope is:
@@ -82,23 +81,33 @@ Do not scrape text output. Use `errors[].code`, `ok` and the exit code.
 | `4` | Blocked | A mode or policy blocked the operation |
 | `5` | Integrity | Schema Vault or mode consistency failed |
 | `6` | Connection | The database connection failed |
+| `7` | Not initialized | Not a ChameleonDB project (no configuration or no vault) |
+| `8` | Apply failed | The database rejected the migration |
 
-Stable error codes include:
+The exit codes are the same with or without `--json`. The stable error codes are:
 
 | Code | Exit code | Meaning |
 |------|-----------|---------|
+| `internal_error` | `1` | Unexpected failure with no more specific class |
+| `usage_error` | `2` | Wrong flag, argument or command, or a file that does not exist |
 | `schema_invalid` | `3` | Schema validation failed |
 | `mode_blocked` | `4` | An integrity mode blocked the operation |
 | `integrity_failed` | `5` | Vault or mode integrity failed |
-| `connection_failed` | `6` | PostgreSQL could not be reached or used |
+| `connection_failed` | `6` | PostgreSQL could not be reached |
+| `not_initialized` | `7` | No configuration or no vault |
+| `apply_failed` | `8` | The database rejected the migration |
+
+`status --json` exits `0` even when the vault check fails; read `data.vault.integrity`. `verify` exits `5` in that case.
 
 ## Integrity modes
 
 The modes are guards against accidental schema changes and workflow stages:
 
-- `readonly` blocks `migrate` and `introspect` after a schema version exists
+- `readonly` blocks `migrate` after the first successful apply, and blocks `introspect` as soon as the vault exists
 - `standard` allows migration and introspection
-- `privileged` and `emergency` add workflow restrictions for configuration operations
+- `privileged` and `emergency` differ from `standard` only in some `config` operations
+
+A first apply that fails with `connection_failed` or `apply_failed` does not lock the schema: fix the cause and retry. To leave `readonly` on the first apply in automation, pass `--set-mode standard` with the password in `CHAMELEON_MODE_PASSWORD`.
 
 The modes are not access control. Anyone who can edit `.chameleon/vault/` or run the CLI with the project's permissions can change them. Database credentials remain the real enforcement boundary.
 
@@ -119,4 +128,4 @@ Use separate database identities as proposed by ADR-0006: an application role fo
 
 ## MCP
 
-No MCP server is currently included in this documentation workflow. When `chameleon mcp serve` ships, register it explicitly in the coding-agent configuration and keep database credentials in the MCP process or secret store. Review the server's tool list and permission boundary before enabling it.
+ChameleonDB has no MCP server today. A read-only MCP server (plans and status, no apply) is **Planned**. Until it ships, run the CLI with `--json`. When it ships, register it explicitly in the coding-agent configuration, keep database credentials in the MCP process or a secret store, and review its tool list before you enable it.
