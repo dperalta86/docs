@@ -20,7 +20,7 @@ Read and change local ChameleonDB settings that live in the Schema Vault.
 - **Schema paths** - Where `.cham` files are loaded from
 
 <Warning>
-  Every subcommand needs an initialized vault. A new project has none until you run `chameleon migrate` once, so `config` fails with `vault not initialized. Run 'chameleon migrate' first` before that.
+  Every subcommand needs an initialized vault. A new project has none until you run `chameleon migrate --apply` once (a preview does not create it), so `config` fails with `vault not initialized. Run 'chameleon migrate --apply' first` before that.
 </Warning>
 
 ## Supported keys

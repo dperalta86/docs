@@ -26,7 +26,7 @@ The Schema Vault stores a SHA-256 hash for every registered schema version and c
 ```
 
 <Note>
-  The vault is created by the first `chameleon migrate` (even `--dry-run`), not by `chameleon init`.
+  The vault is created by the first `chameleon migrate --apply`, not by `chameleon init` and not by a preview (`--dry-run`).
 </Note>
 
 ## How it works
@@ -37,7 +37,7 @@ The Schema Vault stores a SHA-256 hash for every registered schema version and c
 
 1. The merged schema text is saved to `versions/v002.json`
 2. Its SHA-256 hash is saved to `hashes/v002.hash`
-3. `manifest.json` is updated with the version, hash, timestamp, author, parent, a change summary and the source files
+3. `manifest.json` is updated with the version, hash, [schema digest](/concepts/schema-vault#schema-identity), timestamp, author, parent, a change summary and the source files
 4. A `REGISTER` event is appended to `integrity.log`
 
 `author` is the `USER` environment variable (`unknown` if unset).

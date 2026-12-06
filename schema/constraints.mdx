@@ -75,7 +75,7 @@ entity User {
 ```sql
 email VARCHAR NOT NULL,
 bio VARCHAR,
-deleted_at TIMESTAMP
+deleted_at TIMESTAMPTZ
 ```
 
 Relations take no modifiers, so `author: User nullable,` is a parse error. For an optional relation, make the **foreign key field** nullable:
@@ -117,8 +117,9 @@ entity Account {
 | `decimal`, `float` | integer or decimal literal |
 | `bool` | `true` or `false` |
 | `timestamp` | `now()` |
+| `date`, `json` | none |
 
-`vector(N)` and array fields cannot have defaults. See [Field Types](/schema/fields-types#default-values) for the SQL each one produces and the error messages.
+`vector(N)`, `date`, `json` and array fields cannot have defaults. See [Field Types](/schema/fields-types#default-values) for the SQL each one produces and the error messages.
 
 ## Combining modifiers
 

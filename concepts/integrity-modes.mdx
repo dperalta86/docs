@@ -27,8 +27,8 @@ Integrity Modes are a **local safeguard** on the commands that change your schem
 ## Lifecycle
 
 1. `chameleon init` does not create the vault, so there is no mode yet.
-2. The first `chameleon migrate` (even `--dry-run`) creates the vault. The mode starts as `readonly`. From then on, `introspect` is blocked.
-3. `migrate` is **not** blocked until a version has been applied successfully. A `--dry-run`, or a first apply that failed (`connection_failed`, `apply_failed`), does not lock anything; the retry applies the pending version.
+2. The first `chameleon migrate --apply` creates the vault. The mode starts as `readonly`. A preview (`--dry-run`) does not create it.
+3. `migrate` is **not** blocked until a version has been applied successfully. A first apply that failed (`connection_failed`, `apply_failed`) does not lock anything; the retry applies the pending version. From the moment the vault exists, `introspect` is blocked in `readonly`.
 4. After the first successful apply, `migrate` is blocked, including `--dry-run`.
 
 "Applied" is read from the vault's event log (`integrity.log`, versioned) and from the local state (`.chameleon/state/`, not versioned), so a fresh clone of a project that was applied elsewhere is locked too.

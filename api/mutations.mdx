@@ -39,7 +39,15 @@ func (ib *InsertBuilder) Set(field string, value interface{}) InsertMutation
 </ParamField>
 
 <ParamField path="value" type="interface{}" required>
-  Value to insert (string, int, float64, bool, uuid as string, etc.). Support for specific Go types such as time.Time depends on the column type; check your schema before relying on it.
+  Value to insert (string, int, float64, bool, uuid as string, etc.). For the new column types:
+
+  | Field type | Value you pass | Value you read |
+  |---|---|---|
+  | `timestamp` | `time.Time`, any location | `time.Time`, same instant (zone not part of the contract) |
+  | `date` | `time.Time`; only its year, month and day in its own location are used | `time.Time` at midnight UTC of that date |
+  | `json` | any value `encoding/json` can encode, or `json.RawMessage` | `map[string]any`, `[]any`, `string`, `float64` or `bool` |
+
+  PostgreSQL stores microseconds, so a `time.Time` is truncated to the microsecond. On a nullable `json` field, `nil` writes SQL NULL; write the JSON value `null` with `json.RawMessage("null")`. Values that arrive as JSON text (the CLI, the playground) decode numbers as binary64, so an `int` beyond ±2^53 loses precision on that path; the Go API with `int64` keeps every value. Filters on `timestamp`, `date` and `json` values are limited.
 </ParamField>
 
 ### Execute()

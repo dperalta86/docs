@@ -201,7 +201,7 @@ entity Comment {
 ```
 
 <Note>
-  The Schema Vault (`.chameleon/vault/`) is created by the first `chameleon migrate`, not by `init`.
+  The Schema Vault (`.chameleon/vault/`) is created by the first `chameleon migrate --apply`, not by `init` and not by a preview.
 </Note>
 
 ## Behavior
@@ -266,7 +266,7 @@ chameleon migrate --apply
 ```
 
 This will:
-- Create the Schema Vault (`.chameleon/vault/`) on first use, in `readonly` mode (even with `--dry-run`)
+- Create the Schema Vault (`.chameleon/vault/`) on the first `--apply`, in `readonly` mode. `--dry-run` does not create it
 - Register the schema as v001
 - Run the generated SQL against the database
 
@@ -279,7 +279,7 @@ chameleon config auth set-password
 chameleon config set mode=standard
 ```
 
-`config` commands need the vault, so they fail before the first `migrate`. `introspect` is blocked in `readonly` as soon as the vault exists.
+`config` commands need the vault, so they fail before the first `migrate --apply`. `introspect` is blocked in `readonly` once the vault exists.
 
 ## Version Control
 

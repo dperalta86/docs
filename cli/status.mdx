@@ -23,6 +23,8 @@ The `status` command shows the current schema version, the vault state and the i
 
 With `--json`, it prints one machine-readable JSON document on stdout. See [Use with coding agents](/guides/agents#machine-readable-output).
 
+In the JSON, `data.schema` has `state` (`up_to_date`, `modified`, `no_vault`, `no_versions` or `unknown`), `current_version`, `hash` (SHA-256 of the stored snapshot), `schema_digest` (`chm1:sha256:<64 hex>`) and `compared_by` (`schema_digest` or `hash`).
+
 ## Examples
 
 ### Fresh Project (No Migrations)
@@ -37,8 +39,8 @@ chameleon status
 ────────────────────────────────────────────
 
 Schema:
-  Status:          No vault initialized
-  Action:          Run 'chameleon migrate' to start
+  Status:          ⚠️  No vault initialized
+  Action:          Run 'chameleon migrate --apply' to start
 
 Vault:
   Status:          Not initialized
@@ -61,9 +63,9 @@ chameleon status
 
 Schema:
   Current version:  v001
-  Hash:            3f2a8b9c...
+  Digest:          3f2a8b9cf7a2
   Last modified:   2 hours ago
-  Status:          Up to date
+  Status:          ✓ Up to date
 
 Vault:
   Versions:        1 registered
@@ -91,9 +93,9 @@ chameleon status
 
 Schema:
   Current version:  v001
-  Hash:            3f2a8b9c...
+  Digest:          3f2a8b9cf7a2
   Last modified:   just now
-  Status:          Schema modified (not registered)
+  Status:          ⚠️  Schema modified (not registered)
 
 Vault:
   Versions:        1 registered
@@ -117,9 +119,9 @@ chameleon status
 
 Schema:
   Current version:  v003
-  Hash:            9e2f5a1b...
+  Digest:          9e2f5a1bf7a2
   Last modified:   5 minutes ago
-  Status:          Up to date
+  Status:          ✓ Up to date
 
 Vault:
   Versions:        3 registered
@@ -143,9 +145,9 @@ chameleon status
 
 Schema:
   Current version:  v002
-  Hash:            7d4e1c2a...
+  Digest:          7d4e1c2af7a2
   Last modified:   1 day ago
-  Status:          Up to date
+  Status:          ✓ Up to date
 
 Vault:
   Versions:        2 registered
@@ -164,10 +166,10 @@ Configuration:
   Latest registered schema version (e.g., v001, v002)
 </ParamField>
 
-<ParamField path="Hash" type="string">
-  SHA256 hash of current version (first 12 characters)
-  
-  Example: `3f2a8b9c...`
+<ParamField path="Digest" type="string">
+  The [schema digest](/concepts/schema-vault#schema-identity) of the current version, without the `chm1:sha256:` prefix (first 12 hex characters). A version registered before v1.4.0-alpha shows its file hash until the first `migrate --apply` records its digest.
+
+  Example: `6ae24d8d443a`
 </ParamField>
 
 <ParamField path="Last modified" type="string">
@@ -181,10 +183,10 @@ Configuration:
 </ParamField>
 
 <ParamField path="Status" type="string">
-  Current schema state:
-  - Up to date - No pending changes
+  Current schema state, compared with the current version by schema digest (or by file hash when either side has no digest):
+  - Up to date - No pending changes. A change to comments, formatting or declaration order is not a change.
   - Schema modified - Changes not yet migrated
-  - No vault initialized - First-time setup needed
+  - No vault initialized - The vault is created by the first `chameleon migrate --apply`; a preview does not create it
 </ParamField>
 
 ### Vault Section
@@ -224,7 +226,7 @@ Configuration:
 
 ```
 Schema:
-  Status:          Schema modified (not registered)
+  Status:          ⚠️  Schema modified (not registered)
   
 Vault:
   Integrity:       OK
@@ -280,8 +282,8 @@ chameleon migrate --apply
 
 ```
 Schema:
-  Status:          No vault initialized
-  Action:          Run 'chameleon migrate' to start
+  Status:          ⚠️  No vault initialized
+  Action:          Run 'chameleon migrate --apply' to start
 ```
 
 **Solution:**

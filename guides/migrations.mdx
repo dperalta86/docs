@@ -56,7 +56,7 @@ chameleon migrate --apply
 
 ```
 ℹ Registering new schema version...
-✓ Registered as v001 (hash: 3f2a8b9c1d4e...)
+✓ Registered as v001 (digest 6ae24d8d443a)
 ℹ Connecting to database...
 ✓ Connected to database
 ℹ Applying migration...
@@ -66,12 +66,12 @@ chameleon migrate --apply
 
 Summary:
   Version:  v001
-  Hash:     3f2a8b9c1d4e5f60...
-  Duration: 42ms
+  Digest:   6ae24d8d443a
+  Duration: 17ms
   Status:   applied
 ```
 
-The first `--apply` creates the vault (unless a `--dry-run` already did) and registers `v001`. `readonly` locks the schema after this first **successful** apply. If the first apply fails (exit code `6`, `connection_failed`, or `8`, `apply_failed`), nothing is locked: fix the cause and run it again.
+The first `--apply` creates the vault and registers `v001`. A `--dry-run` creates nothing. `readonly` locks the schema after this first **successful** apply. If the first apply fails (exit code `6`, `connection_failed`, or `8`, `apply_failed`), nothing is locked: fix the cause and run it again.
 
 After that apply, an interactive terminal offers to set a mode password and switch to `standard`. Scripts can use:
 
@@ -158,7 +158,7 @@ Then run `chameleon migrate --apply` so that the new schema is registered as a v
 
 ## Vault integration
 
-Every change registers an entry in `.chameleon/vault/` with a hash, a parent and the files that were merged:
+Every change registers an entry in `.chameleon/vault/` with a schema digest, a snapshot hash, a parent and the files that were merged. A change to comments, formatting or declaration order is not a change, so it registers nothing (see [Schema identity](/concepts/schema-vault#schema-identity)):
 
 ```
 .chameleon/vault/
@@ -216,7 +216,7 @@ This detects changes to the vault files; it does not prove who made them. See [S
 - **Not wrapped in a transaction.** The script runs as one statement batch; do not assume atomic rollback.
 - **No rollback command.**
 - **Timeouts.** 30 seconds for the command, 10 seconds to connect.
-- **TLS is not enforced.** Set `sslmode` explicitly in remote connection strings.
+- **TLS depends on `sslmode`.** The default is `prefer`, which does not verify the certificate. Use `verify-full` with `sslrootcert` for remote databases. See [Database connection and TLS](/security/best-practices#database-connection-and-tls).
 
 ## Common issues
 

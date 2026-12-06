@@ -41,7 +41,7 @@ Database systems enforce strong guarantees over data but often treat schema evol
 
 <CardGroup cols={2}>
   <Card title="Schema Vault" icon="vault">
-    Versioned, hash-checked storage of your schema. Each registered version is stored locally with a SHA-256 hash of its source text and a reference to its parent version.
+    Versioned, hash-checked storage of your schema. Each registered version is stored locally with a schema digest (the identity of its canonical form), a SHA-256 hash of the stored snapshot and a reference to its parent version.
   </Card>
   <Card title="Integrity Modes" icon="shield-halved">
     Four ring-inspired modes (`readonly`, `standard`, `privileged`, `emergency`) decide whether the CLI allows schema changes. Raising the mode asks for a password.
@@ -106,8 +106,8 @@ Database systems enforce strong guarantees over data but often treat schema evol
 ## What works today
 
 - **Schema language and checker.** Parse and type-check `.cham` files.
-- **Migration generation for PostgreSQL.** Preview the SQL with `--dry-run`, then apply it. The script is create-only: it does not alter or drop existing tables. ChameleonDB creates no backups and has no rollback.
-- **Schema Vault.** Local versions with SHA-256 hashes and parent references.
+- **Migration generation for PostgreSQL.** Preview the SQL with `--dry-run` (it writes nothing), then apply it. The script is create-only: it does not alter or drop existing tables. ChameleonDB creates no backups and has no rollback.
+- **Schema Vault.** Local versions identified by a schema digest, with SHA-256 hashes of the snapshots and parent references.
 - **Integrity modes.** Four modes that control what the CLI allows.
 - **Integrity verification and event log.** The vault is checked before operations; events are appended to a plain-text log.
 - **Machine-readable output.** `validate`, `status`, `verify`, `migrate` and `introspect` accept `--json`, and every command exits with a stable exit code. See [Use with coding agents](/guides/agents).
@@ -119,7 +119,7 @@ Database systems enforce strong guarantees over data but often treat schema evol
 <Note>
   - The vault **detects** changes made to its files outside the tool. It does **not** protect against someone who can edit both the files and their hashes.
   - Integrity modes control what the **CLI** allows. They do not replace database permissions; a user with direct database access is not restricted by them.
-  - The hash is computed over the schema source text, so formatting changes alter it. A canonical form is planned.
+  - The schema digest identifies content: comments, formatting and declaration order do not change it. It is not a signature, and it does not compare your schema with a live database yet.
 </Note>
 
 ## Get started
@@ -152,7 +152,7 @@ Database systems enforce strong guarantees over data but often treat schema evol
 
 ### Schema Vault
 
-Every registered schema version is recorded with a hash and its parent:
+Every registered schema version is recorded with a digest, a hash and its parent:
 
 ```bash
 chameleon journal schema         # version history
@@ -214,7 +214,7 @@ An update or delete without a filter is rejected with a `SafetyError`. See [Muta
 ## Current status
 
 <Note>
-  ChameleonDB **v1.3.2-alpha** is the current release, for early adopters. Interfaces and file formats may still change.
+  ChameleonDB **v1.4.0-alpha** is the current release, for early adopters. Interfaces and file formats may still change.
 </Note>
 
 ### Roadmap

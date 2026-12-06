@@ -26,7 +26,7 @@ The integrity mode is a **local safeguard** on `chameleon migrate` and `chameleo
 
 ## When the mode exists
 
-`chameleon init` does not create the vault. The first `chameleon migrate` does (even `--dry-run`), in `readonly` mode. From then on `introspect` stops. `migrate` keeps running until the first **successful** apply; a first apply that fails can be retried. After it, `migrate` stops until you upgrade. To upgrade on that first apply, answer the prompt in a terminal or pass `--set-mode standard` with `CHAMELEON_MODE_PASSWORD`. All `config` commands need the vault, so they fail with `vault not initialized. Run 'chameleon migrate' first` before it exists.
+`chameleon init` does not create the vault, and neither does a preview. The first `chameleon migrate --apply` does, in `readonly` mode. Once the vault exists, `introspect` stops. `migrate` keeps running until the first **successful** apply; a first apply that fails can be retried. After it, `migrate` stops until you upgrade. To upgrade on that first apply, answer the prompt in a terminal or pass `--set-mode standard` with `CHAMELEON_MODE_PASSWORD`. All `config` commands need the vault, so they fail with `vault not initialized. Run 'chameleon migrate --apply' first` before it exists.
 
 ## Set a password
 
@@ -84,7 +84,7 @@ chameleon config set mode=readonly
 | Command | `readonly` | `standard` and above |
 |---------|-----------|----------------------|
 | `migrate --apply`, `--dry-run`, `--check` | Stops after the first successful apply | Runs |
-| `introspect` | Stops once the vault exists | Runs |
+| `introspect` | Stops once the vault exists (the first `migrate --apply` creates it) | Runs |
 | `validate`, `status`, `verify`, `journal`, `config get` | Run | Run |
 
 Note that `migrate --dry-run` is also blocked in `readonly` after the first successful apply, not only `--apply`. A blocked command exits with code `4` (`mode_blocked`).

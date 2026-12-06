@@ -52,7 +52,7 @@ chameleon version
     - a `CHAMELEON.md` for the project
     - `.env.example` when the wizard selects a database connection
 
-    The Schema Vault (`.chameleon/vault/`) is created by your first `chameleon migrate` (even `--dry-run`), and starts in `readonly` mode. `readonly` locks the schema after the first successful apply.
+    The Schema Vault (`.chameleon/vault/`) is created by your first `chameleon migrate --apply` and starts in `readonly` mode. A `--dry-run` creates nothing. `readonly` locks the schema after the first successful apply.
   </Step>
 
   <Step title="Define your schema">
@@ -104,12 +104,12 @@ chameleon version
     chameleon migrate --dry-run
     ```
 
-    This prints the SQL without applying it. The output is deterministic: the same schema gives the same script on every run. Inside each table, the primary key comes first and the other columns follow in alphabetical order. For the schema above:
+    This prints the SQL without applying it, and writes nothing to the project. The output is deterministic: the same schema gives the same script on every run. Inside each table, the primary key comes first and the other columns follow in alphabetical order. For the schema above:
 
     ```sql
     CREATE TABLE IF NOT EXISTS users (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-        created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         email VARCHAR NOT NULL UNIQUE,
         name VARCHAR NOT NULL
     );
@@ -118,7 +118,7 @@ chameleon version
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
         author_id UUID NOT NULL,
         content VARCHAR NOT NULL,
-        created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         published BOOLEAN NOT NULL DEFAULT false,
         title VARCHAR NOT NULL,
         FOREIGN KEY (author_id) REFERENCES users(id)
@@ -139,7 +139,7 @@ chameleon version
     chameleon migrate --apply
     ```
 
-    `migrate --apply` verifies the vault, registers the schema as `v001` (with its SHA-256 hash), and then runs the SQL against your database. In a terminal, it then offers to set a mode password and switch to `standard`. If you decline, the output tells you how to do it later:
+    `migrate --apply` verifies the vault, registers the schema as `v001` (with its schema digest and the hash of its snapshot), and then runs the SQL against your database. In a terminal, it then offers to set a mode password and switch to `standard`. If you decline, the output tells you how to do it later:
 
     ```bash
     chameleon config auth set-password
@@ -336,10 +336,11 @@ chameleon config set mode=readonly
 
 <AccordionGroup>
   <Accordion title="vault not initialized">
-    The vault is created by `chameleon migrate`. Run it in your project directory (use `--dry-run` first).
+    The vault is created by the first `chameleon migrate --apply`. Run it in your project directory (read `--dry-run` first; it does not create the vault).
 
     ```bash
     chameleon migrate --dry-run
+    chameleon migrate --apply
     ```
   </Accordion>
 

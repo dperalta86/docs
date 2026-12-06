@@ -39,15 +39,17 @@ A field is `name: type`, followed by optional modifiers, and ends with a comma. 
 |------|-----------|-------|
 | `uuid` | `UUID` | |
 | `string` | `VARCHAR` | |
-| `int` | `INTEGER` | |
+| `int` | `BIGINT` | Signed 64-bit integer |
 | `float` | `DOUBLE PRECISION` | |
 | `decimal` | `NUMERIC` | |
 | `bool` | `BOOLEAN` | |
-| `timestamp` | `TIMESTAMP` | |
+| `timestamp` | `TIMESTAMPTZ` | An instant; the zone it was written in is not stored |
+| `date` | `DATE` | A calendar date, no time of day |
+| `json` | `JSONB` | A JSON value; key order and whitespace are not kept |
 | `vector(N)` | `VECTOR(N)` | Dimension `N`; requires the pgvector extension in PostgreSQL |
 | `[type]` | `type[]` | For example `[string]` becomes `VARCHAR[]` |
 
-There are no separate `date` or `time` types. Use `timestamp`.
+There is no `time` type (a time of day) and no zone-less timestamp yet. Each type is a contract, described in [Field Types](/schema/fields-types). Before v1.4.0-alpha, `int` was a 32-bit `INTEGER` and `timestamp` was a `TIMESTAMP` without zone.
 
 ### Nullable fields
 
@@ -258,13 +260,13 @@ chameleon migrate --apply              # register a version and apply
 
 ## Schema evolution
 
-Each schema change that you migrate registers a new version in the [Schema Vault](/concepts/schema-vault), with its hash and parent. Adding a field to `User` and running `migrate --apply` records `v002`.
+Each schema change that you migrate registers a new version in the [Schema Vault](/concepts/schema-vault), with its digest and parent. Adding a field to `User` and running `migrate --apply` records `v002`.
 
 Applying that change to an existing table (for example `ALTER TABLE ... ADD COLUMN`) is not done by ChameleonDB yet. The vault tracks the history of your schema; bringing an existing database in line with it is still manual.
 
 ## Best practices
 
-1. Use clear entity names (`User`, `Post`), in PascalCase. Table names are derived as snake_case plurals (`OrderItem` becomes `order_items`).
+1. Use clear entity names (`User`, `Post`), in PascalCase. Table names are derived as snake_case plurals (`OrderItem` becomes `order_items`, `Category` becomes `categories`); see [Entities](/schema/entities#table-names).
 2. Always define a primary key.
 3. Declare foreign key fields explicitly and connect them with `via`.
 4. Commit your `.cham` files to version control.

@@ -127,8 +127,16 @@ func (e *Engine) Connect(ctx context.Context, config ConnectorConfig) error
   Maximum time a connection can be idle
 </ParamField>
 
+<ParamField path="SSLMode" type="string" default="">
+  The PostgreSQL `sslmode`: `disable`, `allow`, `prefer`, `require`, `verify-ca` or `verify-full`. Empty leaves the driver default, `prefer`: TLS when the server offers it, certificate not verified, plain text otherwise.
+</ParamField>
+
+<ParamField path="Params" type="string" default="">
+  The other connection parameters of the URL (`sslrootcert`, `sslcert`, `sslkey`, `connect_timeout`, `application_name`, ...) in query form, sorted by name. It is a string so that the struct stays comparable.
+</ParamField>
+
 <Warning>
-  Connections built from `ConnectorConfig` currently use `sslmode=disable`, and `ParseConnectionString()` ignores query parameters such as `sslmode`. Do not send credentials or sensitive data over untrusted networks with the Go library today. Support for TLS is a known gap.
+  `ParseConnectionString()` reads `sslmode` and keeps the other query parameters. Before v1.4.0-alpha the connector ignored them and always used `sslmode=disable`: a URL with `?sslmode=require` was sent in plain text. The default is now `prefer`, which does not verify the certificate. For a database that you reach over a network you do not control, use `sslmode=verify-full` with `sslrootcert`. Add `?sslmode=disable` to keep the old behavior against a local container.
 </Warning>
 
 **Example with connection string:**

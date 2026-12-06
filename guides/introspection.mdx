@@ -134,16 +134,23 @@ Not produced, so you add it by hand:
 
 ### Type mapping
 
-| PostgreSQL | ChameleonDB |
-|------------|-------------|
-| `uuid` | `uuid` |
-| `text`, `varchar`, `character varying` | `string` |
-| `integer`, `bigint`, `smallint` | `int` |
-| `numeric`, `decimal` | `decimal` |
-| `real`, `double precision` | `float` |
-| `boolean` | `bool` |
-| `timestamp`, `timestamp with time zone`, `date` | `timestamp` |
-| anything else (`json`, `jsonb`, arrays, enums, ...) | `string` |
+| PostgreSQL | ChameleonDB | Warning |
+|------------|-------------|---------|
+| `uuid` | `uuid` | |
+| `text`, `character varying`, `character` | `string` | |
+| `bigint` | `int` | |
+| `integer`, `smallint` | `int` | The DSL `int` is 64-bit; the column is narrower |
+| `numeric`, `decimal` | `decimal` | |
+| `double precision` | `float` | |
+| `real` | `float` | The DSL `float` is binary64; the column is binary32 |
+| `boolean` | `bool` | |
+| `timestamp with time zone` | `timestamp` | |
+| `timestamp without time zone` | `timestamp` | The column holds wall-clock readings; the DSL `timestamp` is an instant |
+| `date` | `date` | |
+| `jsonb`, `json` | `json` | `json` keeps text and key order; the DSL `json` does not |
+| anything else (arrays, enums, ...) | `string` | **Unmapped**, listed in the output |
+
+Warnings are `// WARNING:` comments on the field and appear in `--json` as `data.warnings` and `data.unmapped`. See [`chameleon introspect`](/cli/introspect#type-mapping).
 
 <Warning>
   Unmapped types silently become `string`. Review every field that is not a plain scalar.
@@ -154,7 +161,7 @@ Not produced, so you add it by hand:
 | Mode | `introspect` |
 |------|--------------|
 | No vault yet | Allowed (no mode to check) |
-| `readonly` (the default once the vault exists, even after only a `--dry-run`) | Blocked |
+| `readonly` (the default once the vault exists; the first `migrate --apply` creates it, a `--dry-run` does not) | Blocked |
 | `standard`, `privileged`, `emergency` | Allowed |
 
 Moving out of `readonly` needs the mode password. Moving back does not.

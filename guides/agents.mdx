@@ -18,6 +18,8 @@ chameleon migrate --apply --no-input
 chameleon verify
 ```
 
+`migrate --check` and `migrate --dry-run` are previews: they do not connect to the database and write nothing to the project except the journal, so an agent can run them to plan a change. Only `migrate --apply` creates the vault, registers a version and runs SQL.
+
 Use `--no-input` for automation. It prevents prompts and is also used automatically without a terminal or with `CI` set.
 
 <Warning>

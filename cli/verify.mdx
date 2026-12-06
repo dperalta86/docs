@@ -20,10 +20,10 @@ Check the Schema Vault: that `manifest.json` loads, that each registered version
 - **Manifest** - `.chameleon/vault/manifest.json` loads and parses.
 - **Versions** - For each registered version, the SHA-256 of `versions/vNNN.json` matches `hashes/vNNN.hash`. A missing file is reported as a failure.
 - **Mode** - `mode.json` matches the last mode change recorded by the CLI.
-- **Merged schema file** - Whether `.chameleon/state/schema.merged.cham` exists and matches the current version.
+- **Merged schema file** - Whether `.chameleon/state/schema.merged.cham` exists and has the same [schema digest](/concepts/schema-vault#schema-identity) as the current version (or the same file hash, for a version without a digest).
 
 <Warning>
-  The schema file check reads the merged file that `migrate` saved in `.chameleon/state/`, not your `.cham` files in `schemas/`. After you edit `schemas/`, `verify` still reports `Matches v001 hash`. To see whether your schema files have changes that are not registered, use [`chameleon status`](/cli/status).
+  The schema file check reads the merged file that `migrate` saved in `.chameleon/state/`, not your `.cham` files in `schemas/`. After you edit `schemas/`, `verify` still reports `Matches v001 (schema digest)`. To see whether your schema files have changes that are not registered, use [`chameleon status`](/cli/status).
 </Warning>
 
 ## Flags
@@ -46,16 +46,16 @@ chameleon verify
 Vault:
   ✓ manifest.json is valid
   ✓ v001 integrity OK
-  ✓ No tampering detected
+  ✓ Every snapshot matches its recorded hash
 
 Schema Files:
   ✓ schema *.cham exists
-  ✓ Matches v001 hash
+  ✓ Matches v001 (schema digest)
 
 ✅ All checks passed
 ```
 
-"No tampering detected" means that the files match their recorded hashes. It does not mean that nobody changed them: see the note above.
+"Every snapshot matches its recorded hash" means that the files match their recorded hashes. It does not mean that nobody changed them: see the note above. `verify` checks each snapshot against its hash; it does not recompute the recorded schema digests.
 
 ### A version file was changed
 
@@ -67,18 +67,18 @@ If someone edits `.chameleon/vault/versions/v001.json`:
 Vault:
   ✓ manifest.json is valid
   ❌ v001 integrity FAILED
-     v001: hash mismatch (expected: 2187b09e4aee..., got: 3f1771131076...)
+     v001: hash mismatch (expected: 2187b09e4aee..., got: 26faea6a354a...)
 
 Schema Files:
   ✓ schema *.cham exists
-  ✓ Matches v001 hash
+  ✓ Matches v001 (schema digest)
 
 ❌ 1 integrity issues found
 
 🔧 Recovery options:
-   • Check integrity.log for audit trail
+   • Check integrity.log for the recorded history
    • Review recent changes to vault files
-   • Contact your DBA if tampering is suspected
+   • Contact your DBA if the change is unexpected
 ```
 
 The exit code is `5`. `integrity.log` is the vault's plain-text event log; it is an operational record, not tamper-proof evidence.
@@ -87,10 +87,10 @@ The exit code is `5`. `integrity.log` is the vault's plain-text event log; it is
 
 ```
 ❌ No vault found
-   Run 'chameleon migrate' to initialize
+   Run 'chameleon migrate --apply' to initialize
 ```
 
-The exit code is `7`. The vault is created by the first `chameleon migrate`, including `--dry-run`.
+The exit code is `7`. The vault is created by the first `chameleon migrate --apply`. A preview (`--dry-run`) does not create it.
 
 ### JSON output
 
@@ -106,10 +106,20 @@ chameleon verify --json
   "data": {
     "valid": false,
     "versions": [
-      { "version": "v001", "ok": false, "issue": "v001: hash mismatch (expected: ..., got: ...)" }
+      {
+        "version": "v001",
+        "ok": false,
+        "issue": "v001: hash mismatch (expected: ..., got: ...)",
+        "schema_digest": "chm1:sha256:6ae24d8d443a..."
+      }
     ],
     "issues": ["v001: hash mismatch (expected: ..., got: ...)"],
-    "schema_file": { "exists": true, "matches_current": true }
+    "schema_file": {
+      "exists": true,
+      "matches_current": true,
+      "compared_by": "schema_digest",
+      "content_matches_current": true
+    }
   },
   "errors": [
     { "code": "integrity_failed", "message": "v001: hash mismatch (expected: ..., got: ...)" }
@@ -117,14 +127,16 @@ chameleon verify --json
 }
 ```
 
+`schema_digest` is absent for a version that has none (a version registered before v1.4.0-alpha, until the first `migrate --apply` records it, or one whose snapshot no longer parses). `compared_by` says how the merged file was compared with the current version: `schema_digest` or `hash`. `matches_current` answers whether the schema is the same; `content_matches_current` answers whether the bytes are the same, which also changes with comments and formatting.
+
 ## The vault's event log
 
 `.chameleon/vault/integrity.log` records what the CLI did to the vault, one line per event:
 
 ```
 2026-11-30T20:36:58Z [INIT] action=vault_created mode=readonly
-2026-11-30T20:37:02Z [REGISTER] version=v001 changes=Initial schema action=schema_registered hash=2187b09e4aee... parent=none
-2026-11-30T20:37:02Z [MIGRATE] version=v001 status=applied duration=36ms
+2026-11-30T20:37:02Z [REGISTER] version=v001 action=schema_registered changes=Initial schema hash=2187b09e4aee... parent=none schema_digest=chm1:sha256:6ae24d8d443a...
+2026-11-30T20:37:02Z [MIGRATE] version=v001 duration=36ms status=applied
 2026-11-30T20:37:02Z [MODE_AUTH] action=password_configured
 2026-11-30T20:37:02Z [MODE] action=mode_updated mode=standard
 ```

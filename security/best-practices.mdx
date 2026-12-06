@@ -123,14 +123,30 @@ fi
 
 - Use a PostgreSQL role with the **least privilege** the application needs. Applications that only query do not need `CREATE`.
 - Use a separate role for migrations.
-- Set `sslmode` explicitly in the connection strings you give to the CLI:
+- Set `sslmode` explicitly in the connection strings you give to the CLI and to the Go library.
 
-  ```
-  postgresql://user:pass@host:5432/db?sslmode=require
-  ```
+### Database connection and TLS
+
+The CLI and the Go library (`engine.ParseConnectionString`, `ConnectorConfig`) read `sslmode` and the other `ssl*` parameters of the URL. Without `sslmode` the default is `prefer`: TLS when the server offers it, without verifying the certificate, and plain text otherwise. That does not protect against someone who can intercept the connection.
+
+| `sslmode` | What it does |
+|---|---|
+| `disable` | Plain text. |
+| `prefer` (default) | TLS if the server offers it, certificate not verified; plain text otherwise. |
+| `require` | TLS is mandatory; the certificate is not verified. |
+| `verify-ca` | TLS, and the certificate must be signed by the CA in `sslrootcert`. |
+| `verify-full` | Like `verify-ca`, and the certificate must match the host name. |
+
+For a database that you reach over a network you do not control, use `verify-full` with `sslrootcert`:
+
+```
+postgresql://user:pass@host:5432/db?sslmode=verify-full&sslrootcert=/etc/ssl/db-ca.pem
+```
+
+Local development against a container can keep `sslmode=disable`.
 
 <Warning>
-  Application code that connects with `eng.Connect(ctx, engine.ConnectorConfig{...})` always uses `sslmode=disable`; the config has no TLS option today. Run those connections over a trusted network or through a TLS-terminating proxy until this is fixed.
+  Before v1.4.0-alpha, the Go library ignored `sslmode` and always connected in plain text. Check the connection strings of applications that use the library.
 </Warning>
 
 ## Debug output

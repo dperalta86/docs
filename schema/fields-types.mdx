@@ -22,22 +22,24 @@ entity Example {
 
 ## Type reference
 
-These are the types the generator emits. The mapping comes from the migration generator, so the table below is what `CREATE TABLE` will contain.
+ChameleonDB types are **contracts**: each one means the same thing whatever database it is stored in, and the generator maps it to a PostgreSQL type. PostgreSQL is the only database today. The table is what `CREATE TABLE` will contain.
 
-| Type | PostgreSQL column | Notes |
-|------|-------------------|-------|
-| `uuid` | `UUID` | |
-| `string` | `VARCHAR` | No length limit |
-| `int` | `INTEGER` | **32-bit**, -2,147,483,648 to 2,147,483,647 |
-| `decimal` | `NUMERIC` | No precision or scale |
-| `bool` | `BOOLEAN` | |
-| `timestamp` | `TIMESTAMP` | **Without** time zone |
-| `float` | `DOUBLE PRECISION` | |
-| `vector(N)` | `VECTOR(N)` | Needs the pgvector extension |
-| `[type]` | `type[]` | PostgreSQL array |
+| Type | Contract | PostgreSQL column |
+|------|----------|-------------------|
+| `uuid` | 128-bit identifier | `UUID` |
+| `string` | Unbounded text, no length | `VARCHAR` |
+| `int` | Signed 64-bit integer, -9223372036854775808 to 9223372036854775807 | `BIGINT` |
+| `decimal` | Exact decimal, arbitrary precision, no declared scale | `NUMERIC` |
+| `float` | IEEE 754 binary64 | `DOUBLE PRECISION` |
+| `bool` | `true` or `false` | `BOOLEAN` |
+| `timestamp` | An instant on the UTC timeline; the zone it was written in is not stored | `TIMESTAMPTZ` |
+| `date` | A calendar date: no time of day, no zone | `DATE` |
+| `json` | A JSON value; key order, duplicate keys and whitespace are not kept | `JSONB` |
+| `vector(N)` | `N` single-precision floats | `VECTOR(N)` (needs the pgvector extension) |
+| `[type]` | A list of `type` | `type[]` |
 
 <Warning>
-  `int` is a 32-bit `INTEGER`, not `BIGINT`, and `timestamp` is `TIMESTAMP`, not `TIMESTAMPTZ`. A Go `int64` outside the 32-bit range is rejected by PostgreSQL, and time zone information is not stored; keep timestamps in a single zone, preferably UTC.
+  **Changed in v1.4.0-alpha.** `int` was a 32-bit `INTEGER` and `timestamp` was `TIMESTAMP` without a time zone. The same schema now creates `BIGINT` and `TIMESTAMPTZ` columns in **new** tables. `migrate` never alters a table: tables created by an earlier version keep their old columns. See [Existing databases](#existing-databases).
 </Warning>
 
 ## Scalar types
@@ -72,6 +74,8 @@ entity Example {
     views: int nullable,
 }
 ```
+
+A signed 64-bit integer (`BIGINT`). An integer literal outside that range, in a default, is a parse error.
 
 ### decimal
 
@@ -116,6 +120,30 @@ entity Example {
 }
 ```
 
+An instant (`TIMESTAMPTZ`). The same instant written from sessions in different time zones reads back as the same value; the zone it was written in is not stored. PostgreSQL keeps microseconds, so the Go driver truncates a `time.Time` to the microsecond. There is no type for a wall-clock reading without a zone yet.
+
+### date
+
+```chameleon
+entity Example {
+    id: uuid primary,
+    birthday: date nullable,
+}
+```
+
+A calendar date (`DATE`), with no time of day and no zone. A `date` takes no default.
+
+### json
+
+```chameleon
+entity Example {
+    id: uuid primary,
+    settings: json nullable,
+}
+```
+
+A JSON value (`JSONB`). `{"b": 1, "a": 2}` reads back as `{"a": 2, "b": 1}`, and the last of two duplicate keys wins. A `json` takes no default. `[json]` is a list of separate JSON values (`JSONB[]`); a JSON array is a single `json` value, so prefer `json` for it.
+
 ## Special types
 
 ### vector(N)
@@ -144,7 +172,7 @@ entity Article {
 }
 ```
 
-An array field becomes `type[]` (`VARCHAR[]`, `INTEGER[]`). The parser also accepts nested arrays and arrays of vectors (`[[int]]`, `[vector(3)]`), which generate `INTEGER[][]` and `VECTOR(3)[]`, but these forms are not covered by tests; prefer the simple one-level arrays.
+An array field becomes `type[]` (`VARCHAR[]`, `BIGINT[]`). The parser also accepts nested arrays and arrays of vectors (`[[int]]`, `[vector(3)]`), which generate `BIGINT[][]` and `VECTOR(3)[]`, but these forms are not covered by tests; prefer the simple one-level arrays.
 
 Arrays cannot have a default value.
 
@@ -156,11 +184,12 @@ A default is written after the type: `default <value>`. The type checker accepts
 |------|-----------------|-----|
 | `uuid` | `uuid()` or `uuid_v4()` | `gen_random_uuid()` |
 | `string` | `"text"` | `'text'` |
-| `int` | `5`, `-5` | `5`, `-5` |
+| `int` | `5`, `-5` (64-bit range) | `5`, `-5` |
 | `decimal` | `0`, `1.5`, `-1.5` | `0`, `1.5`, `-1.5` |
 | `float` | `1`, `1.5` | `1`, `1.5` |
 | `bool` | `true`, `false` | `true`, `false` |
-| `timestamp` | `now()` | `NOW()` |
+| `timestamp` | `now()`, the current instant | `NOW()` |
+| `date`, `json` | none | |
 
 A value wrapped in parentheses, such as `default (5)`, is also accepted.
 
@@ -184,6 +213,36 @@ Field 'r' in 'U' uses unsupported default function 'now()' for type 'String'
 <Note>
   `gen_random_uuid()` is built into PostgreSQL 13 and later. On older versions you need the `pgcrypto` extension.
 </Note>
+
+### String literals
+
+A string literal is written between double quotes. These escapes are decoded, and the database stores the decoded value:
+
+| Escape | Value |
+|--------|-------|
+| `\"` | `"` |
+| `\\` | `\` |
+| `\n`, `\r`, `\t` | line feed, carriage return, tab |
+
+Any other backslash sequence (`\p`, `\u0041`, `\0`) is a parse error, so a Windows path is written `"C:\\temp"`. A single quote needs no escape (`"it's"`). Before v1.4.0-alpha nothing was decoded: `"a\"b"` stored `a\"b`, with its backslash.
+
+## Field names that look like types
+
+A type keyword is a type only after the `:` of a field. Anywhere a field or relation name goes, it is an ordinary name: `date: date`, `json: json nullable` and `timestamp: timestamp default now()` are valid. Entity names cannot be type keywords.
+
+## Existing databases
+
+`migrate` creates tables and never alters them. A table created before v1.4.0-alpha keeps `INTEGER` for `int` and `TIMESTAMP` (without zone) for `timestamp`, while the schema now says 64-bit and instant. ChameleonDB does not report this difference yet. To bring a column to the new contract, alter it yourself in a maintenance window: changing a column type rewrites the table and holds an exclusive lock.
+
+```sql
+ALTER TABLE orders ALTER COLUMN quantity TYPE BIGINT;
+
+-- The old column holds wall-clock readings without a zone: you decide in which zone they were written.
+ALTER TABLE orders ALTER COLUMN created_at TYPE TIMESTAMPTZ
+    USING created_at AT TIME ZONE 'UTC';
+```
+
+Until you alter them, old `INTEGER` columns reject values beyond 32 bits, and old `TIMESTAMP` columns keep depending on the session time zone. The same applies to the types that `chameleon introspect` suggests; see [`chameleon introspect`](/cli/introspect#type-mapping).
 
 ## Complete example
 

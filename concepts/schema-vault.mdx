@@ -1,9 +1,9 @@
 ---
 title: Schema Vault
-description: Versioned schema snapshots with hash checks, stored in your project
+description: Versioned schema snapshots with a schema digest and hash checks, stored in your project
 ---
 
-The **Schema Vault** records each version of your schema in `.chameleon/vault/`, with a SHA-256 hash per version and an append-only-by-convention log. ChameleonDB checks those hashes before it migrates, so accidental or casual changes to the recorded history are detected.
+The **Schema Vault** records each version of your schema in `.chameleon/vault/`, with a schema digest and a SHA-256 hash per version, and an append-only-by-convention log. ChameleonDB checks those hashes before it migrates, so accidental or casual changes to the recorded history are detected.
 
 ## Overview
 
@@ -19,7 +19,8 @@ Schema evolution is usually tracked loosely: migration files, a table in the dat
 - **Hash verification** - SHA-256 of each snapshot is checked before `migrate` runs
 - **Lineage** - Each version records its parent
 - **A log** - `integrity.log` records vault operations (INIT, REGISTER, MIGRATE, MODE, ...)
-- **No setup** - The vault is created by the first `chameleon migrate`
+- **Schema identity** - A version is identified by the canonical digest of its schema, not by the bytes of the file
+- **No setup** - The vault is created by the first `chameleon migrate --apply`
 
 ## Structure
 
@@ -33,7 +34,7 @@ Schema evolution is usually tracked loosely: migration files, a table in the dat
 │   ├── v001.json       # Snapshot of the merged schema
 │   └── v002.json
 └── hashes/
-    ├── v001.hash       # SHA-256 of the snapshot
+    ├── v001.hash       # SHA-256 of the snapshot bytes
     └── v002.hash
 ```
 
@@ -46,6 +47,7 @@ Schema evolution is usually tracked loosely: migration files, a table in the dat
     {
       "version": "v001",
       "hash": "3f2a8b9c...",
+      "schema_digest": "chm1:sha256:6ae24d8d443a...",
       "timestamp": "2026-11-03T10:30:00Z",
       "author": "dperalta",
       "parent": null,
@@ -56,6 +58,7 @@ Schema evolution is usually tracked loosely: migration files, a table in the dat
     {
       "version": "v002",
       "hash": "7d4e1c2a...",
+      "schema_digest": "chm1:sha256:9b1c05e2...",
       "timestamp": "2026-11-03T15:45:00Z",
       "author": "dperalta",
       "parent": "v001",
@@ -68,7 +71,7 @@ Schema evolution is usually tracked loosely: migration files, a table in the dat
 }
 ```
 
-`author` comes from the `USER` environment variable (`unknown` if unset). `paranoid_mode` is a legacy copy; the mode itself lives in `mode.json`. `locked` is a flag in the manifest, not a filesystem protection.
+`hash` is the SHA-256 of the stored snapshot. `schema_digest` is the identity of the schema (see [Schema identity](#schema-identity)); a version that has none carries `schema_digest_error` with the reason. `author` comes from the `USER` environment variable (`unknown` if unset). `paranoid_mode` is a legacy copy; the mode itself lives in `mode.json`. `locked` is a flag in the manifest, not a filesystem protection.
 
 ### versions/
 
@@ -76,7 +79,7 @@ Each `vNNN.json` holds the merged schema text exactly as it was when the version
 
 ### hashes/
 
-One file per version with the SHA-256 of the corresponding snapshot.
+One file per version with the SHA-256 of the corresponding snapshot. `verify` and `migrate` check each snapshot against it.
 
 ### integrity.log
 
@@ -84,28 +87,51 @@ One line per event, with a UTC timestamp, the action and key-value details:
 
 ```
 2026-11-03T10:30:00Z [INIT]
-2026-11-03T10:30:01Z [REGISTER] version=v001 ...
+2026-11-03T10:30:01Z [REGISTER] version=v001 action=schema_registered ... schema_digest=chm1:sha256:6ae24d8d443a...
 2026-11-03T10:30:02Z [MIGRATE] version=v001 status=applied duration=42ms
 ```
 
 The log is appended to and never rewritten by ChameleonDB. Nothing stops someone with file access from editing it.
 
+## Schema identity
+
+A version is identified by its **schema digest**, `chm1:sha256:<64 hex>`. It is the SHA-256 of a canonical form of the parsed schema: tables, columns, types, nullability, defaults, keys and foreign keys, plus the entity and relation names, in a fixed order. `chm1` names the canonical format; a change to the format would use a new id.
+
+- **Does not change the digest:** comments, whitespace, line endings (`LF` or `CRLF`), the order of entities, fields and relations, and the way a default is spelled when it means the same (`uuid()` and `uuid_v4()`).
+- **Changes the digest:** adding, removing or renaming an entity, field or relation; changing a type, a default, `nullable`, `unique`, a key or a relation target; adding or removing an annotation. A relation name is part of the identity because the runtime API uses it, so renaming a relation registers a new version even though no SQL changes.
+
+`migrate` and `status` compare the schema in `schemas/` with the current version by digest. A version without a digest is compared by file hash, as before.
+
+The digest identifies content. It is not a signature: anyone who can rewrite a snapshot can also recompute its digest and its hash.
+
+`hash` and `schema_digest` do different jobs. `hash` checks that the stored snapshot has not changed since it was registered (`verify`). `schema_digest` says whether two schemas are the same.
+
+### Upgrading a vault from before v1.4.0-alpha
+
+Versions registered before v1.4.0-alpha have a `hash` and no digest. The first `chameleon migrate --apply` with v1.4.0-alpha computes the digest of each of them from its stored snapshot, only after the snapshot passes its hash check, and records it in `manifest.json` and in the log:
+
+```
+2026-12-05T17:35:07Z [DIGEST] version=v001 action=schema_digest_added hash=3e49658c... schema_digest=chm1:sha256:6eef6fb3...
+2026-12-05T17:35:07Z [DIGEST] version=v002 action=schema_digest_unavailable hash=efca6cba... reason="schema does not parse: ..."
+```
+
+A snapshot that no longer parses (for example one with a string default that has a backslash sequence that is now an error) gets `schema_digest_error` instead of a digest. A snapshot that fails its hash is not touched; `migrate` stops and `verify` reports it. Until that first apply, previews, `status` and `verify` compute the missing digests in memory and write nothing. Commit the changed `manifest.json` and `integrity.log` afterwards.
+
 ## How it works
 
 ```bash
-chameleon migrate --dry-run      # preview; creates the vault if missing
-chameleon migrate --apply        # register a version and apply
+chameleon migrate --dry-run      # preview; writes nothing
+chameleon migrate --apply        # create the vault if needed, register a version, apply
 ```
 
 On each `migrate`:
 
-1. The vault is created if it does not exist (mode `readonly`).
-2. Every registered version is verified: the snapshot must hash to the value in `hashes/` **and** in the manifest. A mismatch aborts the command.
-3. If a version already exists and the mode is `readonly`, the command stops. See [Integrity Modes](/concepts/integrity-modes).
-4. The schema files from `schema.paths` are merged and validated, and compared with the current version by hash.
-5. With `--apply`: a new version is registered **before** the SQL runs, then the SQL is executed. If execution fails, the version stays registered and the migration is recorded as failed; running `migrate --apply` again retries it.
+1. If the vault exists, every registered version is verified: the snapshot must hash to the value in `hashes/` **and** in the manifest. A mismatch aborts the command.
+2. If a version has already been applied and the mode is `readonly`, the command stops. See [Integrity Modes](/concepts/integrity-modes).
+3. The schema files from `schema.paths` are merged and validated, and compared with the current version by [schema digest](#schema-identity).
+4. With `--apply`: the vault is created if it does not exist (mode `readonly`), a new version is registered **before** the SQL runs, then the SQL is executed. If execution fails, the version stays registered and the migration is recorded as failed; running `migrate --apply` again retries it.
 
-If nothing changed, no new version is created.
+A preview does not create the vault or register anything. If nothing changed, no new version is created.
 
 <Warning>
   A version is recorded as `applied` when the script runs without error. `migrate` is currently create-only, so a changed schema can register a new version while existing tables stay as they were. The version history tracks your schema, not the live state of the database.
@@ -123,11 +149,11 @@ Running Integrity Verification...
 Vault:
   manifest.json is valid
   v001 integrity OK
-  No tampering detected
+  Every snapshot matches its recorded hash
 
 Schema Files:
   schema *.cham exists
-  Matches v001 hash
+  Matches v001 (schema digest)
 
 All checks passed
 ```
@@ -144,13 +170,13 @@ If a snapshot or hash has been modified, the failing version is listed and the c
 
 ```bash
 chameleon journal schema          # all versions
-chameleon journal schema v002     # one version: hash, author, parent, summary, files
+chameleon journal schema v002     # one version: digest, hash, author, parent, summary, files
 ```
 
 ## What the vault does not do
 
 - **It does not authenticate authorship.** `author` is read from an environment variable.
-- **It does not protect against someone who can rewrite the vault.** A snapshot, its hash file and the manifest entry can all be edited together. Use version control, review and CI permissions for that.
+- **It does not protect against someone who can rewrite the vault.** A snapshot, its hash file, its digest and the manifest entry can all be edited together. Use version control, review and CI permissions for that.
 - **It does not cover every file.** `mode.json` and `mode_auth.json` are not covered by the hash check.
 - **It does not check the merged schema the engine loads.** The Go engine verifies the vault, then reads the merged schema from `.chameleon/state/schema.merged.cham` (or the path in `schema.merged_output`) without comparing it with the current version hash. `chameleon verify` does report whether that file matches, but the engine does not enforce it at startup.
 - **It does not set filesystem permissions.** Directories are created `0755` and files `0644`; only `mode_auth.json` is `0600`.
@@ -160,7 +186,7 @@ These are known gaps. Closing them is tracked in the project roadmap.
 ## Best practices
 
 1. Do not edit vault files by hand. Use the CLI.
-2. Commit `manifest.json`, `versions/`, `hashes/` and `integrity.log` if you want a shared history. Keep `mode_auth.json` out of version control.
+2. Commit `manifest.json`, `versions/`, `hashes/` and `integrity.log` if you want a shared history. After upgrading to v1.4.0-alpha, commit the digests that the first `migrate --apply` records. Keep `mode_auth.json` out of version control.
 3. Set a mode password on the first apply (`migrate --apply` offers it in a terminal; use `--set-mode standard` with `CHAMELEON_MODE_PASSWORD` in scripts), or right after it.
 4. Run `chameleon verify` in CI.
 5. Review changes to `.chameleon/vault/` in code review like any other source change.
@@ -168,7 +194,8 @@ These are known gaps. Closing them is tracked in the project roadmap.
 ## Commands
 
 ```bash
-chameleon migrate --dry-run      # creates the vault on first use
+chameleon migrate --dry-run      # preview; writes nothing
+chameleon migrate --apply        # creates the vault on first use
 chameleon verify                 # integrity check (exit 0 = ok)
 chameleon status                 # version, integrity and mode
 chameleon journal schema         # version history

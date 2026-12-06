@@ -211,6 +211,20 @@ pub extern "C" fn generate_mutation_sql(/* see chameleon-core/src/ffi/mod.rs */)
 
 These functions are part of the exported surface. Their signatures may change while ChameleonDB is alpha; read `chameleon-core/src/ffi/mod.rs` for the current definitions.
 
+### Names and schema digest
+
+```c
+char *chameleon_entity_to_table(const char *entity_name, char **error_out);
+char *chameleon_table_to_entity(const char *table_name, char **error_out);
+char *chameleon_schema_digest(const char *source, char **error_out);
+```
+
+- `chameleon_entity_to_table` returns the table name of an entity (`OrderItem` → `order_items`). It is the only implementation of the [table-name rule](/schema/entities#table-names); the Go runtime calls it.
+- `chameleon_table_to_entity` returns a suggested entity name for a table (the best-effort inverse, used by `introspect`).
+- `chameleon_schema_digest` returns the canonical digest (`chm1:sha256:<64 hex>`) of `.cham` source text. See [Schema identity](/concepts/schema-vault#schema-identity).
+
+All three return `NULL` on error (a NULL input, invalid UTF-8, or for the digest a schema that does not parse, does not type-check or has no canonical form). `error_out` may be `NULL`; when it is not, it is set to `NULL` on success and to an error message on failure. Free a non-NULL result and any error message with `chameleon_free_string`.
+
 ### Free String
 
 ```rust

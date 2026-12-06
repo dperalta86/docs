@@ -77,7 +77,7 @@ Anything else after the `@` is a parse error.
 
 ## Effect on the schema
 
-- The annotation is part of the schema text, so adding or removing one changes the schema hash and `migrate` registers a new version in the vault.
+- The annotation is part of the schema text, so adding or removing one changes the schema digest and `migrate` registers a new version in the vault.
 - It does not change the generated `CREATE TABLE`, so existing tables are unaffected.
 
 ## pgvector

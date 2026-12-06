@@ -15,7 +15,7 @@ Load the schema files, register a new schema version in the Schema Vault, genera
 
 `migrate` takes no arguments. It reads `.chameleon.yml`, loads and merges every `.cham` file from `schema.paths`, validates the result and generates one SQL script for the whole schema.
 
-By default it only shows what would happen. Nothing touches the database unless you pass `--apply`.
+By default it only shows what would happen. Without `--apply` it is a pure preview: it does not connect to the database, and it does not create or change anything in `.chameleon/` except the journal. Nothing is registered until you pass `--apply`.
 
 ### What the generated script does
 
@@ -29,13 +29,12 @@ There is no diff against the live database. The script is the same whether the t
 ### Steps
 
 1. Load the configuration and open the journal
-2. Initialize the Schema Vault if `.chameleon/vault/` does not exist
-3. Verify vault integrity. If it fails, the migration is aborted
-4. If a version has already been applied and the mode is `readonly`, stop (see [Integrity modes](#integrity-modes))
-5. Load, merge and validate all schema files
-6. Compare the merged schema with the current vault version
-7. Generate and print the SQL
-8. With `--apply`: register the new version, connect to PostgreSQL, run the script
+2. If `.chameleon/vault/` exists, verify its integrity. If it fails, the migration is aborted
+3. If a version has already been applied and the mode is `readonly`, stop (see [Integrity modes](#integrity-modes))
+4. Load, merge and validate all schema files
+5. Compare the schema with the current vault version by its [schema digest](/concepts/schema-vault#schema-identity)
+6. Generate and print the SQL
+7. With `--apply`: create the Schema Vault if it does not exist, register the new version, connect to PostgreSQL, run the script
 
 ## Flags
 
@@ -44,7 +43,7 @@ There is no diff against the live database. The script is the same whether the t
 </ParamField>
 
 <ParamField path="--dry-run" type="boolean" default="false">
-  Print the SQL without applying it. Behaves the same as `--check`.
+  Print the SQL without applying it. Behaves the same as `--check`. Writes nothing to the project.
 </ParamField>
 
 <ParamField path="--apply" type="boolean" default="false">
@@ -74,7 +73,6 @@ chameleon migrate --dry-run
 ```
 ℹ Loading configuration...
 ✓ Configuration loaded from .chameleon.yml
-ℹ Verifying schema integrity...
 ℹ No schema versions registered yet
 ℹ Loading schemas from: [/path/to/my-app/schemas]
 ✓ Found 1 schema file(s): [example.cham]
@@ -87,8 +85,10 @@ chameleon migrate --dry-run
 Migration SQL:
 ─────────────────────────────────────────────────
 
-CREATE TABLE IF NOT EXISTS "users" (
-  ...
+CREATE TABLE IF NOT EXISTS users (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    ...
 );
 ...
 ─────────────────────────────────────────────────
@@ -102,7 +102,7 @@ CREATE TABLE IF NOT EXISTS "users" (
 The exact SQL depends on your schema. Read it before you continue: it never contains `DROP` or `ALTER`, so a change to an existing table is not applied.
 
 <Note>
-  `--dry-run` still loads the vault, validates and writes the merged schema to `.chameleon/state/schema.merged.cham`, and creates the vault on first use. It does not register a version and does not connect to the database.
+  A preview (`--dry-run`, `--check` or no flag) does not create the Schema Vault, does not register a version, does not save `.chameleon/state/schema.merged.cham` and does not connect to the database. If a vault already exists, the preview verifies it first. Before the first `--apply`, [`status`](/cli/status) reports no vault and [`verify`](/cli/verify) exits `7`.
 </Note>
 
 ### Apply
@@ -115,7 +115,7 @@ chameleon migrate --apply
 ```
 ...
 ℹ Registering new schema version...
-✓ Registered as v001 (hash: 3f2a8b9c1d4e...)
+✓ Registered as v001 (digest 6ae24d8d443a)
 ℹ Connecting to database...
 ✓ Connected to database
 ℹ No backup is created by ChameleonDB; use pg_dump if you need one
@@ -128,8 +128,8 @@ chameleon migrate --apply
 
 Summary:
   Version:  v001
-  Hash:     3f2a8b9c1d4e5f60...
-  Duration: 42ms
+  Digest:   6ae24d8d443a
+  Duration: 17ms
   Status:   applied
 
 Paranoid mode: readonly
@@ -153,7 +153,7 @@ CHAMELEON_MODE_PASSWORD="your-password" \
 ✓ Mode password configured. Mode: standard
 ```
 
-`--set-mode standard` takes effect only on the first successful apply, even if a `--dry-run` created the vault earlier. On any other run it changes nothing and prints a warning. Without `CHAMELEON_MODE_PASSWORD` it fails after the migration was applied, and the project stays in `readonly`.
+`--set-mode standard` takes effect only on the first successful apply. On any other run it changes nothing and prints a warning. Without `CHAMELEON_MODE_PASSWORD` it fails after the migration was applied, and the project stays in `readonly`.
 
 ### No changes
 
@@ -162,6 +162,8 @@ CHAMELEON_MODE_PASSWORD="your-password" \
 
 ✓ Schema is up to date
 ```
+
+The comparison uses the schema digest, so a change to comments, formatting, line endings or the declaration order of entities and fields is not a change. Adding, removing or renaming an entity, field, relation or annotation is.
 
 ### Retry of a version that was not applied
 
@@ -175,7 +177,7 @@ The version is registered in the vault before the SQL runs. If the connection or
 
 The vault records an integrity mode (see [`chameleon config`](/cli/config)).
 
-- Until a version has been **successfully applied**, `migrate` is not blocked. This covers `--dry-run` runs and a first apply that failed because the database was unreachable (`connection_failed`) or rejected the SQL (`apply_failed`): the retry applies the pending version.
+- Until a version has been **successfully applied**, `migrate` is not blocked. This covers previews and a first apply that failed because the database was unreachable (`connection_failed`) or rejected the SQL (`apply_failed`): the retry applies the pending version.
 - After the first successful apply, if the mode is `readonly` (the default), `migrate` stops with exit code `4` (`mode_blocked`), including `--dry-run`:
 
 ```
@@ -204,7 +206,7 @@ chameleon config set mode=standard
 
 ## Integrity failure
 
-If the stored hashes do not match the vault files, `migrate` aborts before it reads your schema:
+If a stored snapshot does not match its recorded hash, `migrate` aborts before it reads your schema:
 
 ```
 ✗ INTEGRITY VIOLATION DETECTED
@@ -226,7 +228,7 @@ ChameleonDB does not create backups. `migrate --apply` says so in its output. `f
 - **Whole-schema script** - Every entity is included; existing tables are skipped.
 - **Single statement batch** - The script runs as one `Exec`. Partial failure behavior depends on PostgreSQL; do not assume it is wrapped in a transaction.
 - **Timeouts** - 30 seconds for the whole command and 10 seconds to connect.
-- **Connection** - TLS is not enforced by ChameleonDB. For remote databases, set `sslmode` explicitly in your connection string and verify that it is honored.
+- **Connection** - The CLI and the Go library read `sslmode` and the other connection-string parameters (`sslrootcert`, `sslcert`, `sslkey`). Without `sslmode` the default is `prefer`: TLS when the server offers it, certificate not verified, plain text otherwise. For a database that you reach over a network you do not control, use `sslmode=verify-full` with `sslrootcert`. See [Database connection and TLS](/security/best-practices#database-connection-and-tls).
 - **Author** - The version records the `USER` environment variable (`unknown` if unset).
 - **Rollback** - Not implemented, despite the `rollback_enabled` key in the generated config.
 - **Schema errors** - If parsing fails, the merged schema is saved under `.chameleon/state/debug/` with a timestamp, and the error is mapped back to the original file and line when possible.
@@ -235,7 +237,7 @@ ChameleonDB does not create backups. `migrate --apply` says so in its output. `f
 
 | Exit code | When |
 |-----------|------|
-| `0` | Preview printed, migration applied, or no changes |
+| `0` | Preview printed (nothing written), migration applied, or no changes |
 | `3` | The schema does not parse or type-check (`schema_invalid`) |
 | `4` | `readonly` after the first successful apply (`mode_blocked`) |
 | `5` | The vault does not match its hashes (`integrity_failed`) |

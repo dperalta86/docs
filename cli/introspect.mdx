@@ -63,7 +63,8 @@ chameleon introspect "postgresql://user:password@localhost/mydb"
 ✓ Found 2 table(s)
 ℹ Generating schema...
 ✓ Schema written to schemas/schema.cham
-
+⚠ 1 column(s) do not meet the contract of the suggested type:
+  users.created_at (timestamp without time zone -> timestamp): the column holds wall-clock readings without a zone; the DSL timestamp is an instant
 ℹ Next steps:
   1. Review schema and adjust relations manually
   2. Run: chameleon validate
@@ -115,7 +116,7 @@ entity Post {
 
 ## Integrity mode
 
-If a Schema Vault exists and the mode is `readonly` (the default), `introspect` is blocked with exit code `4` (`mode_blocked`). This applies as soon as the vault exists, even if only a `migrate --dry-run` created it and nothing was applied:
+If a Schema Vault exists and the mode is `readonly` (the default), `introspect` is blocked with exit code `4` (`mode_blocked`). The vault is created by the first `migrate --apply`; a preview (`migrate --dry-run`) does not create it, so `introspect` is not blocked before the first apply:
 
 ```
 ✗ Read Only Paranoid Mode is active - introspection is blocked
@@ -128,7 +129,7 @@ If a Schema Vault exists and the mode is `readonly` (the default), `introspect` 
 Error: readonly mode: introspect is blocked
 ```
 
-If no vault exists yet (a new project, before the first `migrate`), the check is skipped with a warning. See [`chameleon config`](/cli/config).
+If no vault exists yet (a new project, before the first `migrate --apply`), the check is skipped with a warning (`Schema Vault not initialized; paranoid mode check skipped`). See [`chameleon config`](/cli/config).
 
 ## Overwrite protection
 
@@ -141,24 +142,30 @@ If the output file exists, you are asked what to do:
 
 ## Type mapping
 
-| PostgreSQL | ChameleonDB |
-|------------|-------------|
-| `uuid` | `uuid` |
-| `text`, `varchar`, `character varying` | `string` |
-| `integer`, `bigint`, `smallint` | `int` |
-| `numeric`, `decimal` | `decimal` |
-| `real`, `double precision` | `float` |
-| `boolean` | `bool` |
-| `timestamp`, `timestamp with time zone`, `date` | `timestamp` |
-| anything else (`json`, `jsonb`, arrays, enums, ...) | `string` |
+`introspect` reads `information_schema.columns.data_type`, so lengths and precision (`varchar(n)`, `numeric(p,s)`) are not seen.
 
-<Warning>
-  Unmapped types silently become `string`, and `date` becomes `timestamp`. Review every field that is not a plain scalar.
-</Warning>
+| PostgreSQL | ChameleonDB | Warning |
+|------------|-------------|---------|
+| `uuid` | `uuid` | |
+| `text`, `character varying`, `character` | `string` | |
+| `bigint` | `int` | |
+| `integer`, `smallint` | `int` | The DSL `int` is 64-bit; the column is narrower |
+| `numeric`, `decimal` | `decimal` | |
+| `double precision` | `float` | |
+| `real` | `float` | The DSL `float` is binary64; the column is binary32 |
+| `boolean` | `bool` | |
+| `timestamp with time zone` | `timestamp` | |
+| `timestamp without time zone` | `timestamp` | The column holds wall-clock readings; the DSL `timestamp` is an instant |
+| `date` | `date` | |
+| `jsonb` | `json` | |
+| `json` | `json` | The column keeps text and key order; the DSL `json` does not |
+| anything else (arrays, enums, ...) | `string` | **Unmapped** |
+
+Each warning is a `// WARNING:` comment on the field, is printed after the schema is written, and is listed in `--json` as `data.warnings`. An unmapped type is written as `string`, with a comment, and listed in `data.unmapped`. Each item has `table`, `column`, `sql_type`, `dsl_type`, `kind` and `message`. Review every field that has a warning. See [Fields and types](/schema/fields-types) for the contracts.
 
 ## Limitations
 
-- **Relations** - Foreign keys are left as comments; you write the relations
+- **Relations** - You write the relations. `introspect` is meant to list foreign keys as comments, but it does not detect them today (a known bug), so check the constraints of your tables by hand
 - **Defaults** - Not copied (for example `DEFAULT NOW()` is not reproduced)
 - **Indexes, views, triggers, other constraints** - Not captured; only primary keys and unique columns
 - **Schemas** - Intended for tables in the default schema

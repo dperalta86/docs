@@ -128,6 +128,8 @@ FieldType: FieldType = {
     "decimal" => FieldType::Decimal,
     "bool" => FieldType::Bool,
     "timestamp" => FieldType::Timestamp,
+    "date" => FieldType::Date,
+    "json" => FieldType::Json,
     "float" => FieldType::Float,
     "vector" "(" <n:NumericLit> ")" => FieldType::Vector(n),
     "[" <inner:FieldType> "]" => FieldType::Array(Box::new(inner)),
@@ -218,6 +220,8 @@ pub enum FieldType {
     Decimal,
     Bool,
     Timestamp,
+    Date,
+    Json,
     Float,
     Vector(usize),              // Vector embeddings with dimension
     Array(Box<FieldType>),      // Arrays of any supported type
