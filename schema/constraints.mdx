@@ -60,7 +60,7 @@ entity Reading {
 }
 ```
 
-`keyless;` is an explicit choice, not a default. A keyless entity has no row identity: `Get`, `FilterKey` and keyed `Update` or `Delete` do not apply to it, and it can be read but not updated or deleted by identity. See [Row identity in Go](/api/engine#row-identity). Unique constraints are still allowed on a keyless entity.
+`keyless;` is an explicit choice, not a default. A keyless entity has no row identity and is read-only in the runtime: `Get`, `FilterKey` and keyed `Update` or `Delete` do not apply to it. See [Row identity in Go](/api/engine#row-identity). Unique constraints are still allowed on a keyless entity.
 
 ## Unique
 
@@ -172,12 +172,13 @@ entity User {
 
 | Rule | Checked |
 |------|---------|
-| Exactly one primary key | Yes |
+| One primary-key declaration (single or composite), or explicit `keyless;` | Yes |
 | Default matches the type | Yes |
 | No annotation on `primary` or `unique` fields | Yes |
 | `primary` combined with `nullable` | No |
 | Primary key named `id` | No |
-| Composite keys, `CHECK`, indexes | Not supported |
+| Composite primary and unique keys | Yes |
+| `CHECK` constraints, indexes | Not supported |
 
 ## Enforcement at runtime
 

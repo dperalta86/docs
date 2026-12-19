@@ -5,6 +5,8 @@ description: Inspect the SQL and parameters ChameleonDB generates, and troublesh
 
 Debug mode prints the SQL that ChameleonDB generates, together with its parameters. Use it to check what a query or mutation will actually send to PostgreSQL.
 
+These examples use `id` as a single-column primary key. The v1.5 runtime identifies rows by their primary-key tuple, not by a column named `id`.
+
 <Info>
   Debug mode only adds output. It does not change what is executed or returned.
 </Info>
@@ -80,7 +82,7 @@ eng.Query("User").Include("posts").Debug().Execute(ctx)
 SELECT ... FROM "posts" WHERE "author_id" = ANY($1)
 ```
 
-The parent IDs are bound at execution time (`$1` is the list of IDs collected from the main query). With `.DebugTrace()`, each eager query also reports its duration and row count. `ToSQL()` returns the same SQL without executing it:
+The parent key values are bound at execution time (`$1` is the list collected from the main query). With `.DebugTrace()`, each eager query also reports its duration and row count. `ToSQL()` returns the same SQL without executing it:
 
 ```go
 generated, err := eng.Query("User").Include("posts").ToSQL()

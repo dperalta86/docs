@@ -23,7 +23,7 @@ The `status` command shows the current schema version, the vault state and the i
 
 With `--json`, it prints one machine-readable JSON document on stdout. See [Use with coding agents](/guides/agents#machine-readable-output).
 
-In the JSON, `data.schema` has `state` (`up_to_date`, `modified`, `no_vault`, `no_versions` or `unknown`), `current_version`, `hash` (SHA-256 of the stored snapshot), `schema_digest` (`chm1:sha256:<64 hex>`) and `compared_by` (`schema_digest` or `hash`).
+In the JSON, `data.schema` has `state` (`up_to_date`, `modified`, `no_vault`, `no_versions` or `unknown`), `current_version`, `hash` (SHA-256 of the stored snapshot), `schema_digest` (`chm2:sha256:<64 hex>` for v1.5 digests; older entries may still have `chm1`) and `compared_by` (`schema_digest` or `hash`).
 
 ## Examples
 
@@ -167,7 +167,7 @@ Configuration:
 </ParamField>
 
 <ParamField path="Digest" type="string">
-  The [schema digest](/concepts/schema-vault#schema-identity) of the current version, without the `chm1:sha256:` prefix (first 12 hex characters). A version registered before v1.4.0-alpha shows its file hash until the first `migrate --apply` records its digest.
+  The [schema digest](/concepts/schema-vault#schema-identity) of the current version, without its format and algorithm prefixes (first 12 hex characters). V1.5 uses `chm2`; a recorded `chm1` digest is marked as an older format by `verify` until an eligible `migrate --apply` records the new format. A version without a digest shows its file hash until `migrate --apply` records one.
 
   Example: `6ae24d8d443a`
 </ParamField>
@@ -205,10 +205,10 @@ Configuration:
 
 <ParamField path="Mode" type="string">
   Current integrity mode:
-  - readonly - Schema locked (default)
-  - standard - Controlled changes allowed
-  - privileged - DBA access
-  - emergency - Incident recovery
+  - `readonly` - Blocks `migrate` after the first successful apply and blocks `introspect` once the vault exists
+  - `standard` - Allows `migrate` and `introspect`
+  - `privileged` - Same as `standard`, and allows `config set schema-paths`
+  - `emergency` - Same as `privileged`, with an extra confirmation for `schema-paths`
 </ParamField>
 
 ## Time Formatting
@@ -341,6 +341,6 @@ chameleon verify > /dev/null && echo "OK: Vault healthy" || { echo "CRITICAL: Va
 
 - [`chameleon verify`](/cli/verify) - Detailed integrity verification
 - [`chameleon journal schema`](/cli/journal) - View version history
-- [`chameleon config`](/cli/config) - Manage paranoid mode
+- [`chameleon config`](/cli/config) - Manage the integrity mode
 - [Schema Vault](/concepts/schema-vault) - Learn about vault design
-- [Integrity Modes](/concepts/integrity-modes) - Understand paranoid modes
+- [Integrity Modes](/concepts/integrity-modes) - Understand the local mode guards

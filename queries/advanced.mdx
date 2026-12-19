@@ -3,6 +3,8 @@ title: Advanced Queries
 description: OrderBy, Limit, Offset, Select, debugging and combining features
 ---
 
+The examples use `id` as a single-column primary key. The runtime identifies rows by their primary-key tuple, not by a column named `id`.
+
 ## Order by
 
 ```go
@@ -62,7 +64,7 @@ OFFSET 20
 `Limit` and `Offset` take unsigned integers.
 
 <Warning>
-  Always use `OrderBy` with `Limit` and `Offset`, and end the order with a unique field such as `id`. Without a total order, PostgreSQL may return rows in any order and pages can overlap or skip rows. ChameleonDB does not warn if you forget.
+  Always use `OrderBy` with `Limit` and `Offset`, and end the order with fields that make it unique, such as the full primary-key tuple. Without a total order, PostgreSQL may return rows in any order and pages can overlap or skip rows. ChameleonDB does not warn if you forget.
 </Warning>
 
 ### Pagination helper
@@ -96,7 +98,7 @@ SELECT "id", "name", "email"
 FROM "users"
 ```
 
-Fetching only the fields you need reduces transfer and memory. If you also use `Include()`, keep `"id"` in the list.
+Fetching only the fields you need reduces transfer and memory. If you also use `Include()`, the runtime uses the relation's declared key columns for matching; you do not need a field named `id`.
 
 ## Debug
 

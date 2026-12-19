@@ -228,7 +228,7 @@ The type checker verifies that:
 - Entity and field names are not duplicated
 - Defaults match their field type
 - `@vector` is only used on `vector(N)` fields, and backend annotations are not placed on primary or unique fields
-- There are no circular dependencies between relations
+- Self-references and cycles between relations are valid; migrations defer constraints that close a multi-table cycle
 
 ### Error messages
 
@@ -277,7 +277,7 @@ Applying that change to an existing table (for example `ALTER TABLE ... ADD COLU
 ## Best practices
 
 1. Use clear entity names (`User`, `Post`), in PascalCase. Table names are derived as snake_case plurals (`OrderItem` becomes `order_items`, `Category` becomes `categories`); see [Entities](/schema/entities#table-and-column-names).
-2. Always define a primary key.
+2. Define a primary key for entities that need row identity. Declare `keyless;` explicitly when the entity has no key; those entities are read-only in the runtime.
 3. Declare foreign key fields explicitly and connect them with `via`.
 4. Commit your `.cham` files to version control.
 5. Annotate only when you want the metadata; it has no runtime effect yet.

@@ -58,7 +58,7 @@ Standard input piping (`<<<`) does not work: the prompt needs a terminal.
 
 ## Integrity modes
 
-- Keep `readonly` as the resting mode in staging and production.
+- Do not use the current alpha with untrusted input or production data. In non-production testing, keep `readonly` as the resting mode.
 - Upgrade only for the migration and lock again immediately.
 - Remember that the mode is a local safeguard: control who can run `migrate` with CI permissions, and who can change the database with PostgreSQL roles.
 

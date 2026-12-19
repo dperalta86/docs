@@ -71,6 +71,8 @@ entity OrderItem {
 }
 ```
 
+These examples use `id` as a single-column primary key. Your schema can use another field name or a composite key; the runtime identifies a row by its primary-key tuple, not by a column named `id`.
+
 ## Fetch all records
 
 ```go
@@ -99,7 +101,7 @@ FROM "users"
 Fetching fewer columns reduces transfer and memory.
 
 <Note>
-  If you use `Include()`, keep `"id"` in `Select()`. The ids of the main rows are what the eager queries use to find related rows; without them, nothing is loaded.
+  `Include()` matches rows using the declared relation keys. It does not require a field named `id`; the runtime uses the relation's key columns even when you select a smaller set of fields.
 </Note>
 
 ## What is checked

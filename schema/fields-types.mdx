@@ -244,6 +244,21 @@ ALTER TABLE orders ALTER COLUMN created_at TYPE TIMESTAMPTZ
 
 Until you alter them, old `INTEGER` columns reject values beyond 32 bits, and old `TIMESTAMP` columns keep depending on the session time zone. The same applies to the types that `chameleon introspect` suggests; see [`chameleon introspect`](/cli/introspect#type-mapping).
 
+### Introspection type limits
+
+On PostgreSQL 16, introspection reports these catalog types as unsupported or widened:
+
+| PostgreSQL type | v1.5 introspection result |
+|---|---|
+| `varchar(n)`, `char(n)` | Reports `unsupported_type`; suggests `string` with a warning because the length or padding cannot be preserved |
+| `numeric(p,s)` | Reports `unsupported_type`; suggests `decimal` with a warning because precision and scale cannot be preserved |
+| `real` | Reports `unsupported_type`; suggests `float` with a warning because the DSL uses binary64 |
+| `json` | Reports `unsupported_type`; suggests `json` with a warning because the DSL uses JSONB semantics |
+| `smallint`, `integer` | Maps to `int` with a widening warning |
+| `serial` | Maps to `int` with a widening warning and reports its sequence default as `unsupported_default` |
+
+Review the findings and warnings before using an introspected schema. See [`chameleon introspect`](/cli/introspect#type-mapping) for the complete mapping.
+
 ## Complete example
 
 ```chameleon

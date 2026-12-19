@@ -1,11 +1,11 @@
 ---
 title: Update Operations
-description: Modify existing records; a filter is always required
+description: Modify records by key or filter
 ---
 
 ## Overview
 
-`Update` builds an `UPDATE ... SET ... WHERE ... RETURNING *` statement. **A filter is required**: an update with no `Filter()` is rejected before any SQL is generated.
+`Update` builds an `UPDATE ... SET ... WHERE ... RETURNING *` statement. Pass a full primary key or a filter; an update with neither is rejected before any SQL is generated.
 
 <Warning>
   Without a filter you get a `SafetyError`:
@@ -17,7 +17,7 @@ description: Modify existing records; a filter is always required
   // SafetyError: UPDATE requires a WHERE clause
   ```
 
-  There is no way to run an unfiltered update through ChameleonDB. Add a `Filter()`.
+  There is no way to run an unbounded update through ChameleonDB. Pass a full key to target one row or add a `Filter()` for a conditional update.
 </Warning>
 
 ## Basic update
@@ -33,6 +33,8 @@ if err != nil {
 
 fmt.Printf("updated %d rows\n", result.Affected)
 ```
+
+For a single row, v1.5 also accepts the full primary key in `Update()`: pass a scalar for a single-column key or an `engine.Key` for a composite key. See [Mutation API](/api/mutations#update) for details. Keep using `Filter()` when you intend to update rows by conditions.
 
 ## Several fields
 

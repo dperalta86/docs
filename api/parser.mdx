@@ -201,7 +201,7 @@ pub struct Field {
 ```
 
 **Field constraints:**
-- `primary_key` - Entity identifier (required, exactly one per entity)
+- `primary_key` - Field-level single-column key marker; composite keys are declared at the entity level, and entities without a key declare `keyless;`
 - `unique` - Unique constraint (enforced at DB level)
 - `nullable` - NULL allowed (defaults to NOT NULL)
 

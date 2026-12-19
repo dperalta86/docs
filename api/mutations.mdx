@@ -7,7 +7,7 @@ description: 'Insert, update, and delete data with the ChameleonDB Go SDK'
 
 Mutations provide a type-safe API for modifying data. All mutations include:
 - Three-stage validation (schema → types → constraints)
-- Automatic safety guards (e.g., UPDATE/DELETE requires WHERE clause)
+- Automatic safety guards (UPDATE/DELETE requires a filter or a complete key)
 - Rich error messages with suggestions
 - Debug mode support
 - Values are sent as bound parameters; table and column names are validated against the schema and quoted
@@ -159,7 +159,7 @@ func (ub *UpdateBuilder) Set(field string, value interface{}) UpdateMutation
 
 ### Filter()
 
-Adds a WHERE condition (required for safety).
+Adds a WHERE condition. A filter is required unless you pass the full primary key to `Update()`.
 
 ```go
 func (ub *UpdateBuilder) Filter(field string, operator string, value interface{}) UpdateMutation
@@ -274,7 +274,7 @@ func (e *Engine) Delete(entity string, key ...any) DeleteMutation
 
 ### Filter()
 
-Adds a WHERE condition (required for safety).
+Adds a WHERE condition. A filter is required unless you pass the full primary key to `Delete()`.
 
 ```go
 func (db *DeleteBuilder) Filter(field string, operator string, value interface{}) DeleteMutation

@@ -228,7 +228,7 @@ func (qb *QueryBuilder) Include(path string) *QueryBuilder
 </ParamField>
 
 **Behavior:**
-- Relations are loaded in separate queries that filter on the parent ids (`WHERE "author_id" = ANY($1)`)
+- Relations are loaded in separate queries that filter on the declared relation key columns (a single-column relation can use `WHERE "author_id" = ANY($1)`)
 - Results are available in `result.Relations["relation_name"]`
 - Supports nested includes with dot notation
 - Rows are deduplicated by primary key using an identity map

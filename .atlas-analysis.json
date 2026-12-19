@@ -127,7 +127,7 @@
     "Automatic schema migrations with PostgreSQL backend",
     "Database introspection (DB to schema generation)",
     "IdentityMap for automatic object deduplication",
-    "Complete audit trail with append-only integrity log"
+    "Plain-text operational event log, editable by anyone with file access"
   ],
   "publicApiSurface": [
     "chameleon init - Initialize project with Schema Vault",

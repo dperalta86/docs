@@ -128,10 +128,9 @@ The log does not record which OS user made the change. The journal (`chameleon j
 | Environment | Suggested mode | Notes |
 |-------------|---------------|-------|
 | Development | `standard` | Developers iterate on schemas |
-| CI | `standard`, then back to `readonly` | Password from the secret store |
-| Staging and production | `readonly` | Upgrade for the migration only |
+| Non-production CI | `standard`, then back to `readonly` | Password from the secret store |
 
-Keep production in `readonly` and unlock for the migration:
+The alpha is not for production data. In non-production environments, keep `readonly` as the resting state and unlock it for a migration:
 
 ```bash
 chameleon verify

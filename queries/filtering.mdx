@@ -5,6 +5,8 @@ description: Filter queries with comparison operators and relation paths
 
 `Filter(field, operator, value)` adds a condition to a query. Several `Filter()` calls are combined with `AND`.
 
+The examples use the single-column `id` key from the [query overview](/queries/overview). Row identity in v1.5 uses the entity's full primary-key tuple, which can use other field names or be composite.
+
 ```go
 result, err := eng.Query("User").
     Filter("email", "eq", "ana@mail.com").
