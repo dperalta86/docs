@@ -10,7 +10,7 @@ description: Load related rows with Include() and avoid N+1 queries
 </Warning>
 
 <Note>
-  `Include()` works with has-many and belongs-to relations. A belongs-to relation such as `author: User` is loaded with the relation's resolved key and skips `NULL` keys. Its key can come from the other has-many relation's `via`, or from a field named `<relation>_id`.
+  `Include()` works with has-many and belongs-to relations. A belongs-to relation such as `author: User` is loaded with the relation's resolved key and skips `NULL` keys. Its key can come from the other has-many relation's `via`, or from a field named `<relation>_id`. The runtime identifies rows by their primary-key tuple, not by a column named `id`.
 </Note>
 
 <Warning>
@@ -37,7 +37,7 @@ FROM "orders"
 WHERE "user_id" = ANY($1)   -- $1 = ids from the main query
 ```
 
-The eager query binds all parent ids as one array parameter. Keep `"id"` in `Select()`, because those ids are what the eager query uses.
+This example has a single-column relation key, so the eager query binds the parent key values as one array parameter. For composite relations, the runtime matches the declared column pairs. The examples use `id` as a field name; it is not required for row identity.
 
 ### Why separate queries
 
@@ -61,7 +61,7 @@ This issues one query per level: users, then their orders, then the items of tho
 - `Relations` - Eager-loaded rows, keyed by the relation path (`"orders"`, `"orders.items"`) and also by its last segment (`"items"`) when that name is free
 
 <Warning>
-  `Relations["orders"]` is a **flat list** of every loaded order, not grouped by user. Match children to parents with the foreign key field.
+  `Relations["orders"]` is a **flat list** of every loaded order, not grouped by user. Match children to parents with the foreign-key columns.
 </Warning>
 
 ```go
@@ -86,12 +86,12 @@ for _, user := range result.Rows {
 ```
 
 <Note>
-  ID values can come back as strings or as byte arrays depending on the column type, which is why `fmt.Sprint` is used above. Prefer one consistent conversion in your application.
+  In these single-column examples, key values can come back as strings or byte arrays depending on the column type, which is why `fmt.Sprint` is used above. For a composite key, match all columns in the declared order.
 </Note>
 
 ## IdentityMap
 
-Rows that share the same `id` within one result are collapsed to a single row object. If the same parent or child row appears more than once in the rows the database returns, all occurrences point to the same map. It is on by default and needs no configuration.
+Rows with the same primary-key tuple for the same entity within one result are collapsed to a single row object. If the same parent or child row appears more than once in the rows the database returns, all occurrences point to the same map. It is on by default and needs no configuration.
 
 It does not change what is sent to the database; it only avoids keeping duplicate row objects in memory for that result.
 

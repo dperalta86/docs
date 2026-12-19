@@ -52,6 +52,8 @@ The output envelope is:
 }
 ```
 
+In v1.5, `introspect --json` adds `data.foreign_keys` and `data.unsupported`. The JSON envelope remains at `schema_version: 1`. See [`chameleon introspect`](/cli/introspect#json-output) for the fields and supported subset.
+
 Every error has a stable code, message and optional hint:
 
 ```json

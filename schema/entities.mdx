@@ -41,12 +41,42 @@ The parser accepts any identifier that starts with a letter or `_` and continues
 
 Some words are reserved by the language and cannot be field names, for example `default`.
 
-### Table names
+### Table and column names
 
-The table name is derived from the entity name, with one rule that migrations, queries, mutations and `introspect` all use:
+Each entity maps to one table and each field to one column. A schema chooses a naming policy with one declaration before the first entity:
+
+```chameleon
+naming plural;
+```
+
+- `naming plural;` is the default. The entity name becomes snake_case and its last word is pluralized in English.
+- `naming exact;` converts the entity name to snake_case and does **not** pluralize it. `HTTPServer` becomes `http_server`. Use it for singular table names or names in another language.
+
+Put one `naming` declaration in the combined schema. Omitting it selects `plural`. `chameleon init` writes `naming plural;` in the example project.
+
+Migrations, queries, mutations, `introspect` and `playground-sql` all use the same physical names. In code you always use the **logical** names (entity, field and relation names as written in the schema).
+
+PostgreSQL identifiers are always quoted and keep their case. A field `displayName` becomes the column `"displayName"`. Before v1.5.0-alpha, PostgreSQL folded unquoted names to lowercase, so a v1.4 table may hold `displayname`. See [Upgrade to v1.5](/guides/upgrade-v1-5).
+
+#### Overrides
+
+`@table` before an entity and `@column` after a field set the physical name exactly, in any case:
+
+```chameleon
+@table("Order") entity Order {
+    id: int primary,
+    number: int @column("OrderNo"),
+}
+```
+
+A physical name must not be empty, must not contain a double quote or NUL, and must not be longer than 63 bytes.
+
+#### The plural rule
+
+With `naming plural;`, the table name comes from two steps:
 
 1. **snake_case.** The name is split into words, lower-cased and joined with `_`. A run of capitals is an acronym: when a capital and a lower-case letter follow it, the split goes before that last capital. Digits stay with the word before them.
-2. **Plural of the last word**, in this order: a word in the irregular-plural dictionary takes its listed plural; a word ending in a consonant plus `y` ends in `ies`; a word ending in `s` is kept; otherwise `s` is appended.
+2. **Plural of the last word**, in this order: a word in the irregular-plural dictionary takes its listed plural; a word ending in a consonant plus `y` ends in `ies`; a word ending in `s` is kept; endings `x`, `z`, `ch` and `sh` take `es`; all other words take `s`.
 
 | Entity | Table |
 |--------|-------|
@@ -57,11 +87,13 @@ The table name is derived from the entity name, with one rule that migrations, q
 | `Address`, `Status`, `Box` | `addresses`, `statuses`, `boxes` |
 | `News`, `Campus` | `news`, `campus` |
 | `HTTPServer`, `UUIDKey`, `UserID` | `http_servers`, `uuid_keys`, `user_ids` |
+| `Wish`, `Watch`, `Prefix` | `wishes`, `watches`, `prefixes` |
+| `Quiz`, `Buzz` | `quizzes`, `buzzes` |
 
-`check` and `migrate` reject a schema in which two entities map to the same table (`User` and `USER`, or `Bus` and `Buses`), two fields of an entity map to the same column after case folding (`email` and `Email`), or a table or column name is longer than 63 bytes, which PostgreSQL would truncate.
+`validate` and `migrate` reject a schema in which two entities map to the same table (`User` and `USER`, or `Bus` and `Buses`), two fields of an entity map to the same physical column, or a table or column name is longer than 63 bytes, which PostgreSQL would truncate.
 
 <Warning>
-  **Changed in v1.4.0-alpha.** Before, migrations appended an `s` to every name (`Category` became `categorys`, `Address` became `addresss`), while mutations used another rule. Tables created by an earlier version keep their old names, and `migrate` never renames a table. Rename them by hand (`ALTER TABLE categorys RENAME TO categories;`) or queries on those entities fail with "relation does not exist". There is no per-entity override of the table name yet. See the migration notes in the [CHANGELOG](https://github.com/chameleon-db/chameleondb/blob/main/CHANGELOG.md).
+  **Changed in v1.5.0-alpha.** Names ending in `x`, `z`, `ch` or `sh` now take `es`, and `Quiz` and `Buzz` have dictionary entries. `Quiz` becomes `quizzes` where v1.4 wrote `quizs`. When the name changes, `migrate` creates a new empty table next to the old one and leaves your data in the old table. Keep the old name with `@table("quizs")` or rename the table yourself. **Changed in v1.4.0-alpha.** Before, migrations appended an `s` to every name (`Category` became `categorys`). `migrate` never renames a table. See the [upgrade guide](/guides/upgrade-v1-5) and the [CHANGELOG](https://github.com/chameleon-db/chameleondb/blob/main/CHANGELOG.md).
 </Warning>
 
 ## Members
@@ -103,7 +135,7 @@ entity OrderItem {
 }
 ```
 
-A relation declares a link; the foreign key itself is an ordinary field (`user_id`) that you declare yourself.
+You declare the key field (`user_id`) yourself. The relation creates the foreign key constraint on it.
 
 ## Complete example
 
@@ -156,16 +188,16 @@ entity Post {
 
 | Rule | Error message |
 |------|---------------|
-| Exactly one primary key | `Entity 'X' has no primary key` / `Entity 'X' has multiple primary keys: [...]` |
+| A primary key (single field or `primary (a, b);`) or an explicit `keyless;`, never both kinds of primary key | `validate` names the entity and both ways out |
 | Unique entity names | `Duplicate entity name 'X' (first defined at #1, redefined at #2)` |
 | Unique field names | `Duplicate field name 'f' in entity 'X'` |
 | Relation targets exist | `Entity 'X' references unknown entity 'Y' in relation 'r'` |
-| Has-many `via` field exists in the target | `Relation 'r' in 'X' references foreign key 'fk', but 'Y' has no such field` |
-| No cycles of has-many relations | `Circular dependency detected: [...]` |
+| The key fields of a relation exist | `Relation 'r' in 'X' references foreign key 'fk', but 'Y' has no such field` |
+| Key columns match the referenced columns in count, order and type | `validate` reports the relation |
 | Annotation and default rules | See [Annotations](/schema/annotations) and [Constraints](/schema/constraints) |
 
 <Note>
-  The checker does not look at foreign key **types**, and it does not require belongs-to relations to have a matching field. See [Relations](/schema/relations#what-is-not-checked).
+  Self-references and cycles are valid. See [Relations](/schema/relations#self-references-and-cycles).
 </Note>
 
 ## Changing an entity later

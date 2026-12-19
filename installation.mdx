@@ -3,8 +3,6 @@ title: 'Installation'
 description: 'Install ChameleonDB on Linux, macOS, and Windows'
 ---
 
-# Installation
-
 ChameleonDB is built from a Rust core and a Go CLI. Prebuilt archives are published on the [releases page](https://github.com/chameleon-db/chameleondb/releases) for Linux (amd64 and arm64), macOS on Apple Silicon (arm64) and Windows (amd64). Intel Macs have no prebuilt archive. On Intel Macs and other platforms, build from source.
 
 Each archive contains the `chameleon` binary, the native library (`libchameleon`), `chameleon.h`, `chameleon.pc`, and the license files: `LICENSE`, `NOTICE` and `THIRD_PARTY_LICENSES` (the licenses of the third-party code compiled into the binaries). Each archive has a `.sha256` file next to it on the releases page.
@@ -12,7 +10,7 @@ Each archive contains the `chameleon` binary, the native library (`libchameleon`
 ## Prerequisites
 
 - **PostgreSQL**. Integration tests run against PostgreSQL 16; other versions are not yet verified.
-- **Go 1.25.6 or newer**, to use the Go library or to build from source.
+- **Go 1.26.12 or newer**, to use the Go library or to build from source.
 - **Rust (stable toolchain), a C compiler and `make`**, only to build from source.
 
 ## Quick install
@@ -142,7 +140,7 @@ Each archive contains the `chameleon` binary, the native library (`libchameleon`
 <Steps>
   <Step title="Install prerequisites">
     - **Rust (stable)**: [https://rustup.rs](https://rustup.rs)
-    - **Go 1.25.6 or newer**: [https://go.dev/dl](https://go.dev/dl)
+    - **Go 1.26.12 or newer**: [https://go.dev/dl](https://go.dev/dl)
     - **Git**, **make** and a **C compiler**
   </Step>
 
@@ -305,7 +303,7 @@ go build ./...
 
 ## Docker
 
-There is no official Docker image and no maintained Dockerfile. You can build ChameleonDB inside a container by following the "Build from source" steps; make sure the image has Go 1.25.6 or newer, a stable Rust toolchain, a C compiler and `make`, and that the runtime image contains `libchameleon.so`.
+There is no official Docker image and no maintained Dockerfile. You can build ChameleonDB inside a container by following the "Build from source" steps; make sure the image has Go 1.26.12 or newer, a stable Rust toolchain, a C compiler and `make`, and that the runtime image contains `libchameleon.so`.
 
 ## Troubleshooting
 

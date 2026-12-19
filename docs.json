@@ -78,6 +78,7 @@
             "group": "Guides",
             "pages": [
               "guides/migrations",
+              "guides/upgrade-v1-5",
               "guides/introspection",
               "guides/mode-management",
               "guides/agents",

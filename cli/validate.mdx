@@ -16,12 +16,12 @@ Validate one schema file for syntax and semantic errors.
 `validate` reads a single `.cham` file, parses it and type-checks it. It checks:
 
 - **Syntax** - Entity, field and relation declarations
-- **Primary keys** - Each entity has exactly one
-- **Relations** - Target entities exist, foreign keys exist, and a has-many relation declares its `via` field
+- **Primary keys** - Each entity declares one primary key, which can be composite, or explicitly declares `keyless;`
+- **Relations** - Target entities exist, keys resolve, and a has-many relation declares its `via` fields. A resolved belongs-to declaration creates a foreign key; a matching has-many declaration describes that same constraint
 - **Duplicates** - Entity and field names are unique
 - **Annotations** - `@vector` only on `vector(N)` fields; no backend annotations on primary or unique fields
 - **Default values** - The default matches the field type
-- **Circular dependencies** - Cycles between has-one and has-many relations
+- **Cycles** - Self-references and cycles between entities are valid
 
 <Note>
   `validate` looks at one file. It does not merge several files, so a relation to an entity defined in another file is reported as unknown. To validate the merged schema from all the files in `schema.paths`, use `chameleon migrate --dry-run`.
@@ -86,7 +86,7 @@ Parse error at line 3, column 5: Unexpected token: Token(4, "email"), expected o
 
 The list of expected tokens depends on the position of the error. A missing comma at the end of a field is a common cause.
 
-#### Missing primary key
+#### Missing primary key declaration
 
 ```chameleon
 entity Post {
@@ -95,9 +95,7 @@ entity Post {
 }
 ```
 
-```
-Entity 'Post' has no primary key
-```
+This schema is invalid because the entity declares neither a primary key nor `keyless;`.
 
 #### Unknown entity in a relation
 

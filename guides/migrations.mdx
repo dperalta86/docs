@@ -35,17 +35,17 @@ Both print the generated SQL and stop. They do not register a version and do not
 ─────────────────────────────────────────────────
 Migration SQL:
 ─────────────────────────────────────────────────
-CREATE TABLE IF NOT EXISTS users (
-    id UUID PRIMARY KEY,
-    email VARCHAR NOT NULL UNIQUE,
-    name VARCHAR NOT NULL
+CREATE TABLE IF NOT EXISTS "users" (
+    "id" UUID PRIMARY KEY,
+    "email" VARCHAR NOT NULL UNIQUE,
+    "name" VARCHAR NOT NULL
 );
 ─────────────────────────────────────────────────
 
 ℹ Dry-run mode. Use --apply to execute migration.
 ```
 
-Columns are ordered primary key first, then alphabetically, so the same schema always produces the same SQL.
+Identifiers are quoted and keep their case. Columns are ordered primary key first, then by name, and tables follow their foreign key dependencies, so the same schema always produces the same SQL.
 
 ### Apply
 
@@ -141,6 +141,27 @@ chameleon config set mode=standard
     ```
   </Step>
 </Steps>
+
+## How the script is ordered
+
+The script has one of two shapes. With `--json`, `data.sql` holds the whole script as one string. There is no `data.statements` array.
+
+**Ordered `CREATE TABLE` statements.** This is the usual shape. Each table gets one `CREATE TABLE IF NOT EXISTS` with its foreign keys inline. Referenced tables come first, and the physical name breaks ties. A self-reference is part of its own `CREATE TABLE`.
+
+**One guarded `DO` block.** Used only when a foreign key closes a cycle between two or more tables. The block creates the tables, then runs `ALTER TABLE ... ADD CONSTRAINT` for the constraints that close the cycle. It does this only for a table the same run created, and only when a constraint with that name is not there yet. Keep the whole block intact when you run it by hand. It delays the **creation** of the constraint, not row checks: a cycle of required references can still prevent the first insert.
+
+Both shapes are create-only. They never drop, truncate or change a table that already exists.
+
+## Existing tables
+
+`CREATE TABLE IF NOT EXISTS` does nothing for a table that is already there. So a foreign key, a column or a new name does not reach it:
+
+- A table that exists keeps its columns, data and constraints. A foreign key that you add to an entity later is not added to its table.
+- If a name changes, `migrate` creates a **new, empty** table next to the old one. The data stays in the old table. This can happen after you change the `naming` policy, add `@table`, or upgrade across a change in the plural rule.
+- A missing inline key, including a self-reference, produces no notice. Check it yourself, for example with `\d table` in `psql`.
+- When a pre-existing table lacks a constraint that the `DO` block would add, the block leaves it alone and PostgreSQL raises a notice with code `CH001`. The CLI prints it, and `--json` lists the message text in `data.differences`. The check matches the constraint **name** on the owning table. An equivalent constraint under another name is reported as missing. The list is omitted on dry runs and when there is nothing to report.
+
+If the vault already records the current schema as applied, `migrate` can return without running the script. A preview then says `up_to_date` even when the database still has an old name. `up_to_date` compares the schema with the recorded version, not with the live database. See [Upgrade to v1.5](/guides/upgrade-v1-5).
 
 ## Changing existing tables
 

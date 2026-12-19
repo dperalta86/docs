@@ -47,7 +47,7 @@ Schema evolution is usually tracked loosely: migration files, a table in the dat
     {
       "version": "v001",
       "hash": "3f2a8b9c...",
-      "schema_digest": "chm1:sha256:6ae24d8d443a...",
+      "schema_digest": "chm2:sha256:6ae24d8d443a...",
       "timestamp": "2026-11-03T10:30:00Z",
       "author": "dperalta",
       "parent": null,
@@ -58,7 +58,7 @@ Schema evolution is usually tracked loosely: migration files, a table in the dat
     {
       "version": "v002",
       "hash": "7d4e1c2a...",
-      "schema_digest": "chm1:sha256:9b1c05e2...",
+      "schema_digest": "chm2:sha256:9b1c05e2...",
       "timestamp": "2026-11-03T15:45:00Z",
       "author": "dperalta",
       "parent": "v001",
@@ -87,7 +87,7 @@ One line per event, with a UTC timestamp, the action and key-value details:
 
 ```
 2026-11-03T10:30:00Z [INIT]
-2026-11-03T10:30:01Z [REGISTER] version=v001 action=schema_registered ... schema_digest=chm1:sha256:6ae24d8d443a...
+2026-11-03T10:30:01Z [REGISTER] version=v001 action=schema_registered ... schema_digest=chm2:sha256:6ae24d8d443a...
 2026-11-03T10:30:02Z [MIGRATE] version=v001 status=applied duration=42ms
 ```
 
@@ -95,10 +95,10 @@ The log is appended to and never rewritten by ChameleonDB. Nothing stops someone
 
 ## Schema identity
 
-A version is identified by its **schema digest**, `chm1:sha256:<64 hex>`. It is the SHA-256 of a canonical form of the parsed schema: tables, columns, types, nullability, defaults, keys and foreign keys, plus the entity and relation names, in a fixed order. `chm1` names the canonical format; a change to the format would use a new id.
+A version is identified by its **schema digest**, `chm2:sha256:<64 hex>`. It is the SHA-256 of a canonical form of the parsed schema: tables, columns, types, nullability, defaults, keys and foreign keys with their referential actions, the naming policy and physical names, plus the entity, field and relation names, in a fixed order. `chm2` names the canonical format; a change to the format uses a new id. Versions recorded by v1.4 carry `chm1`.
 
 - **Does not change the digest:** comments, whitespace, line endings (`LF` or `CRLF`), the order of entities, fields and relations, and the way a default is spelled when it means the same (`uuid()` and `uuid_v4()`).
-- **Changes the digest:** adding, removing or renaming an entity, field or relation; changing a type, a default, `nullable`, `unique`, a key or a relation target; adding or removing an annotation. A relation name is part of the identity because the runtime API uses it, so renaming a relation registers a new version even though no SQL changes.
+- **Changes the digest:** adding, removing or renaming an entity, field or relation; changing a type, a default, `nullable`, `unique`, a key, a relation target or a referential action; changing the naming policy or a physical name (`@table`, `@column`); adding or removing an annotation. Writing `on delete no action` explicitly differs from omitting it. A relation name is part of the identity because the runtime API uses it, so renaming a relation registers a new version even though no SQL changes.
 
 `migrate` and `status` compare the schema in `schemas/` with the current version by digest. A version without a digest is compared by file hash, as before.
 
@@ -106,12 +106,18 @@ The digest identifies content. It is not a signature: anyone who can rewrite a s
 
 `hash` and `schema_digest` do different jobs. `hash` checks that the stored snapshot has not changed since it was registered (`verify`). `schema_digest` says whether two schemas are the same.
 
+### Upgrading a vault from v1.4 (`chm1`)
+
+A version recorded by v1.4 keeps its `chm1` digest. With v1.5, `chameleon verify` shows that digest and marks the entry with `older_format: true` in the JSON. The snapshot is still checked against its content hash.
+
+Comparisons use a `chm2` digest computed in memory from the verified snapshot. The first eligible `chameleon migrate --apply` records the new digest in `manifest.json` and writes the previous one to the log. Snapshot bytes and content hashes do not change. A format upgrade alone does not create a new version. Because belongs-to relations now contribute constraints, the `chm2` digest of a schema differs from its `chm1` digest even when you edit nothing. See [Upgrade to v1.5](/guides/upgrade-v1-5).
+
 ### Upgrading a vault from before v1.4.0-alpha
 
 Versions registered before v1.4.0-alpha have a `hash` and no digest. The first `chameleon migrate --apply` with v1.4.0-alpha computes the digest of each of them from its stored snapshot, only after the snapshot passes its hash check, and records it in `manifest.json` and in the log:
 
 ```
-2026-12-05T17:35:07Z [DIGEST] version=v001 action=schema_digest_added hash=3e49658c... schema_digest=chm1:sha256:6eef6fb3...
+2026-12-05T17:35:07Z [DIGEST] version=v001 action=schema_digest_added hash=3e49658c... schema_digest=chm2:sha256:6eef6fb3...
 2026-12-05T17:35:07Z [DIGEST] version=v002 action=schema_digest_unavailable hash=efca6cba... reason="schema does not parse: ..."
 ```
 

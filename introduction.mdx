@@ -164,10 +164,10 @@ chameleon verify                 # check the vault against its recorded hashes
 
 | Mode | Ring | Intended use | Schema changes |
 |------|------|--------------|----------------|
-| `readonly` | R3 | Production (default) | Blocked after the first successful apply |
+| `readonly` | R3 | Default local safeguard | Blocked after the first successful apply |
 | `standard` | R2 | Development teams | Allowed through the normal flow |
-| `privileged` | R1 | DBAs | Allowed, same as `standard` today |
-| `emergency` | R0 | Incident recovery | Allowed, same as `standard` today |
+| `privileged` | R1 | Elevated configuration operations | Allowed, same as `standard` for migrations |
+| `emergency` | R0 | Elevated configuration operations with extra confirmation | Allowed, same as `standard` for migrations |
 
 ```bash
 chameleon config get mode

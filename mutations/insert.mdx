@@ -31,7 +31,7 @@ fmt.Printf("created: %v\n", result.ID)
 
 `InsertResult` has:
 
-- `ID` - The `id` column of the new row, when the table has one
+- `ID` - The primary key of the new row: a scalar for one key column, a map for a composite key, or `nil` for a keyless entity
 - `Record` - The full row returned by `RETURNING *`, as `map[string]interface{}`
 - `Affected` - Always `1`
 

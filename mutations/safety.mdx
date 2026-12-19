@@ -9,7 +9,7 @@ Insert, update and delete operations are validated before any SQL is sent. Some 
 
 ## WHERE clause requirement
 
-**Updates and deletes without a filter are blocked.** The check runs before SQL is generated.
+**Updates and deletes without a filter or a complete key are blocked.** The check runs before SQL is generated.
 
 ```go
 // Fails: no Filter()
@@ -31,7 +31,7 @@ eng.Update("User").
 ```
 
 <Warning>
-  There is no way to run an unfiltered update or delete through ChameleonDB; the error suggests using `Filter()`. If you need a full-table operation, run SQL directly against PostgreSQL.
+  There is no way to run an unbounded update or delete through ChameleonDB. Pass a complete key to target one row or use `Filter()` for a conditional operation. If you need a full-table operation, run SQL directly against PostgreSQL.
 </Warning>
 
 Filters are combined with `AND`. Filtering on a field that is not in the entity returns an `UnknownFieldError` before reaching the database.
@@ -55,7 +55,7 @@ Filters are combined with `AND`. Filtering on a field that is not in the entity 
 | Required fields are present (not nullable, no default, not primary key) | insert | `NotNullError` |
 | Primary key is not updated | update | `ConstraintError` |
 | At least one `Set()` | update | `SafetyError` |
-| At least one `Filter()` | update, delete | `SafetyError` |
+| At least one `Filter()` or a complete key | update, delete | `SafetyError` |
 | Filter operator is supported | update, delete | `unsupported filter operator` |
 
 <Warning>

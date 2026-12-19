@@ -3,8 +3,6 @@ title: Type Checker
 description: Static analysis and validation for schema ASTs
 ---
 
-# Type Checker
-
 The type checker validates the parsed AST before runtime, catching errors like invalid relations, missing primary keys, and annotation misuse. It runs after parsing and before schema registration in the vault.
 
 ## Overview
@@ -27,11 +25,11 @@ Type Check Pipeline
     │   ├── Target entity exists?
     │   ├── Foreign key exists?
     │   └── HasMany requires 'via'?
-    ├── Check circular dependencies (relations.rs)
-    │   └── DFS cycle detection
+    ├── Accept self-references and relation cycles
+    │   └── Migration generation handles cycle-closing constraints
     ├── Check primary keys (constraints.rs)
-    │   ├── Exactly one per entity?
-    │   └── No composite keys?
+    │   ├── One primary-key declaration (single or composite)?
+    │   └── Explicit keyless declaration when there is no key?
     └── Check annotations (constraints.rs)
         ├── @vector only on vector(N)?
         └── No annotations on primary/unique?
@@ -55,6 +53,7 @@ pub fn type_check(schema: &Schema) -> TypeCheckResult {
     // 2. Check for duplicate fields
     // 3. Check relations
     errors.extend(relations::check_relations(schema));
+    // Legacy relation kinds only; schema relations can form cycles.
     errors.extend(relations::check_circular_dependencies(schema));
     
     // 4. Check constraints
@@ -157,115 +156,17 @@ pub fn check_relations(schema: &Schema) -> Vec<TypeCheckError> {
 
 ### Circular Dependency Detection
 
-```rust
-pub fn check_circular_dependencies(schema: &Schema) -> Vec<TypeCheckError> {
-    let mut errors = Vec::new();
-    let mut visited: Vec<String> = Vec::new();
-    let mut in_stack: Vec<String> = Vec::new();
-    
-    for entity in &schema.entities {
-        if !visited.contains(&entity.name) {
-            if let Some(cycle) = dfs(schema, &entity.name, &mut visited, &mut in_stack) {
-                errors.push(TypeCheckError::CircularDependency { cycle });
-            }
-        }
-    }
-    
-    errors
-}
-```
+<Note>
+  In v1.5.0-alpha this check no longer applies to `has-many` and `belongs-to` relations: self-references and cycles between entities are valid, and the generated migration handles them. It remains only for legacy relation kinds that the schema language does not produce. See [Relations](/schema/relations#self-references-and-cycles).
+</Note>
 
-**Algorithm: Depth-First Search (DFS)**
-
-Location: `chameleon-core/src/typechecker/relations.rs:64`
-
-```rust
-fn dfs(
-    schema: &Schema,
-    current: &str,
-    visited: &mut Vec<String>,
-    in_stack: &mut Vec<String>,
-) -> Option<Vec<String>> {
-    visited.push(current.to_string());
-    in_stack.push(current.to_string());
-    
-    if let Some(entity) = schema.get_entity(current) {
-        for (_, relation) in &entity.relations {
-            // Skip BelongsTo (inverse side of relation)
-            if relation.kind == RelationKind::BelongsTo {
-                continue;
-            }
-            
-            let target = &relation.target_entity;
-            
-            if !visited.contains(target) {
-                // Recurse into unvisited target
-                if let Some(cycle) = dfs(schema, target, visited, in_stack) {
-                    return Some(cycle);
-                }
-            } else if in_stack.contains(target) {
-                // Cycle detected! Build cycle path
-                let start = in_stack.iter().position(|n| n == target).unwrap();
-                let mut cycle: Vec<String> = in_stack[start..].to_vec();
-                cycle.push(target.clone());
-                return Some(cycle);
-            }
-        }
-    }
-    
-    in_stack.pop();
-    None
-}
-```
-
-**Example cycle:**
-```
-A → B → C → A
-
-Error: Circular dependency detected: ["A", "B", "C", "A"]
-```
-
-**Why skip BelongsTo?**
-- `BelongsTo` is the inverse of `HasOne`/`HasMany`
-- It doesn't create a new dependency, just references the parent
-- Example: `Post.user (BelongsTo User)` doesn't add `Post → User` edge
+Self-references and cycles between two or more entities are valid. A self-reference is emitted inline; a cycle between tables uses delayed constraints in a guarded `DO` block. See [Relations](/schema/relations#self-references-and-cycles).
 
 ## Constraints Validation
 
-Location: `chameleon-core/src/typechecker/constraints.rs`
-
 ### Primary Key Validation
 
-```rust
-pub fn check_primary_keys(schema: &Schema) -> Vec<TypeCheckError> {
-    let mut errors = Vec::new();
-    
-    for entity in &schema.entities {
-        let primary_keys: Vec<String> = entity.fields.iter()
-            .filter(|(_, field)| field.primary_key)
-            .map(|(name, _)| name.clone())
-            .collect();
-        
-        match primary_keys.len() {
-            0 => errors.push(TypeCheckError::MissingPrimaryKey {
-                entity: entity.name.clone(),
-            }),
-            1 => {} // Valid
-            _ => errors.push(TypeCheckError::MultiplePrimaryKeys {
-                entity: entity.name.clone(),
-                fields: primary_keys,
-            }),
-        }
-    }
-    
-    errors
-}
-```
-
-**Rules:**
-- Every entity must have **exactly one** primary key
-- Composite primary keys are **not supported** today
-- Primary key must be a field (not a relation)
+Each entity declares one primary key, either on a field or as an ordered composite key. An entity without a primary key must explicitly declare `keyless;`. Keyless entities are read-only in the runtime.
 
 ### Annotation Validation
 
@@ -400,6 +301,7 @@ pub enum TypeCheckError {
         function: String,
     },
     
+    // Not raised for self-references or cycles in v1.5 schema relations.
     #[error("Circular dependency detected: {cycle:?}")]
     CircularDependency {
         cycle: Vec<String>,
@@ -495,32 +397,6 @@ match &result.errors[0] {
         assert_eq!(constraint, "primary");
     }
     _ => panic!("Unexpected error type"),
-}
-```
-
-## Testing
-
-Location: `chameleon-core/src/typechecker/mod.rs:98`
-
-**Test coverage includes:** valid schemas, relations, annotations, unknown relation targets, invalid foreign keys, missing foreign keys on HasMany, missing and multiple primary keys, invalid vector annotations, annotations on primary or unique fields, circular dependencies and error-report formatting.
-
-**Example test:**
-
-```rust
-#[test]
-fn test_circular_dependency() {
-    let schema = build_schema(vec![
-        ("A", vec![("id", FieldType::UUID, true, false, None)], 
-              vec![("b", RelationKind::HasOne, "B", None)]),
-        ("B", vec![("id", FieldType::UUID, true, false, None)], 
-              vec![("c", RelationKind::HasOne, "C", None)]),
-        ("C", vec![("id", FieldType::UUID, true, false, None)], 
-              vec![("a", RelationKind::HasOne, "A", None)]),
-    ]);
-    
-    let result = type_check(&schema);
-    assert!(!result.is_valid());
-    assert!(result.errors.iter().any(|e| matches!(e, TypeCheckError::CircularDependency { .. })));
 }
 ```
 

@@ -1,11 +1,11 @@
 ---
 title: Delete Operations
-description: Remove records; a filter is always required
+description: Remove records by key or filter
 ---
 
 ## Overview
 
-`Delete` builds a `DELETE FROM ... WHERE ...` statement. **A filter is required**: a delete with no `Filter()` is rejected before any SQL is generated.
+`Delete` builds a `DELETE FROM ... WHERE ...` statement. Pass a full primary key or a filter; a delete with neither is rejected before any SQL is generated.
 
 <Warning>
   Without a filter you get a `SafetyError`:
@@ -15,10 +15,12 @@ description: Remove records; a filter is always required
   // SafetyError: DELETE without WHERE is blocked
   ```
 
-  There is no way to run an unfiltered delete through ChameleonDB. Add a `Filter()`. To empty a table, use SQL directly (`TRUNCATE` or `DELETE`) with the safeguards your environment requires.
+  There is no way to run an unbounded delete through ChameleonDB. Pass a full key to target one row or add a `Filter()` for a conditional delete. To empty a table, use SQL directly (`TRUNCATE` or `DELETE`) with the safeguards your environment requires.
 </Warning>
 
 ## Basic delete
+
+For a single row, v1.5 also accepts the full primary key in `Delete()`: pass a scalar for a single-column key or an `engine.Key` for a composite key. See [Mutation API](/api/mutations#delete) for details. Keep using `Filter()` when you intend to delete rows by conditions.
 
 ```go
 result, err := eng.Delete("User").
@@ -60,9 +62,9 @@ if result.Affected == 0 {
 
 ## Foreign keys
 
-Foreign key constraints are generated from has-many relations (`FOREIGN KEY (author_id) REFERENCES users(id)`) with PostgreSQL's default behavior: **no cascade**. The schema language has no `on_delete` option.
+Foreign key constraints are generated from relations (`FOREIGN KEY ("author_id") REFERENCES "users"("id")`). Without an `on delete` clause PostgreSQL's default applies: **no cascade**. A relation can say `on delete cascade`, `restrict`, `set null` or `set default`. See [Relations](/schema/relations#referential-actions).
 
-Deleting a parent that still has children fails in PostgreSQL, and the error is returned as a `ForeignKeyConstraintError` with the `DependentTable` (for example `posts`). Delete the children first:
+Deleting a parent that still has children fails in PostgreSQL, and the error is returned as a `ForeignKeyConstraintError` with the `DependentTable` (for example `posts`). With the default behavior, delete the children first:
 
 ```go
 _, err := eng.Delete("Post").
@@ -98,7 +100,7 @@ if err != nil {
 
     var safetyErr *engine.SafetyError
     if errors.As(err, &safetyErr) {
-        return fmt.Errorf("delete requires a filter: %w", err)
+        return fmt.Errorf("delete requires a filter or key: %w", err)
     }
 
     return fmt.Errorf("delete failed: %w", err)
