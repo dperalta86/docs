@@ -278,6 +278,32 @@ func (e *Engine) Version() string
 log.Printf("ChameleonDB version: %s\n", eng.Version())
 ```
 
+## Row identity
+
+A row is identified by its **primary key**, not by a column named `id`. The key columns come from the compiled schema. For an entity with a single `primary` field, the calls keep the shape they always had. For a composite key they take an `engine.Key`, a map from field name to value:
+
+```go
+// Single-column key: pass the value
+row, err := eng.Get(ctx, "Quiz", quizID)
+
+// Composite key: pass an engine.Key
+row, err := eng.Get(ctx, "PostTag", engine.Key{"post_id": postID, "tag_id": tagID})
+
+// The same key works for reads and writes
+rows, err := eng.Query("PostTag").FilterKey(key).Execute(ctx)
+result, err := eng.Update("PostTag", key).Set("note", "new").Execute(ctx)
+result, err := eng.Delete("PostTag", key).Execute(ctx)
+```
+
+- `Get(ctx, entity, key)` returns one row by key.
+- `Query(entity).FilterKey(key)` filters by the full key. `Include` follows the declared column pairs of each relation.
+- `Update(entity, key)` and `Delete(entity, key)` use the full key in `WHERE`. An equality filter on only part of a composite key is rejected for writes.
+- Passing a scalar for a composite key is an error that names the key columns.
+- `InsertResult.ID` is the scalar or an `engine.Key`.
+- An entity declared `keyless;` can be read, but it has no identity: `Get`, `FilterKey` and keyed writes return an error that says so.
+
+Ordinary filters on other fields can still affect several rows. Writes still require a `WHERE`. See [Safety](/mutations/safety).
+
 ## Debug Mode
 
 ### WithDebug()

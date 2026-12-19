@@ -3,11 +3,45 @@ title: "Relations"
 description: "Define relationships between entities in ChameleonDB"
 ---
 
-A relation links two entities. ChameleonDB has two kinds: **has-many** (with `via`) and **belongs-to**.
+A relation links two entities and declares a foreign key. ChameleonDB has two views of the same constraint: **belongs-to**, written on the entity that holds the key columns, and **has-many**, written on the entity that is referenced. A resolved relation creates its foreign key by itself. You do not need to declare both sides.
+
+## Belongs-to
+
+The child declares a reference to the parent:
+
+```chameleon
+entity User {
+    id: uuid primary,
+}
+
+entity Order {
+    id: uuid primary,
+    user_id: uuid,
+    user: User,
+}
+```
+
+Syntax: `name: Target,`
+
+`validate` resolves the key columns in this order: an explicit `via`, the `via` of a has-many on the other side that points back, or a field named `<relation>_id`. Here `user` resolves to `user_id`. The columns must exist, and each column must have the same type as the column it references. The migration creates the constraint:
+
+```sql
+CREATE TABLE IF NOT EXISTS "orders" (
+    "id" UUID PRIMARY KEY,
+    "user_id" UUID NOT NULL,
+    CONSTRAINT "orders_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id")
+);
+```
+
+Tables are created in dependency order, so `users` comes before `orders`.
+
+<Note>
+  Before v1.5.0-alpha, only a has-many created the foreign key and a belongs-to alone created nothing. A schema that relied on that now gets constraints on **new** tables. Migrations never change a table that already exists. See [Upgrade to v1.5](/guides/upgrade-v1-5).
+</Note>
 
 ## Has-many
 
-The parent declares a collection and names the foreign key field that lives in the **target** entity:
+The parent declares a collection and names the key field that lives in the **target** entity:
 
 ```chameleon
 entity User {
@@ -23,44 +57,7 @@ entity Order {
 
 Syntax: `name: [Target] via foreign_key_field,`
 
-`via user_id` means "find the `Order` rows where `order.user_id = user.id`". This is the declaration that creates the database constraint:
-
-```sql
-CREATE TABLE IF NOT EXISTS orders (
-    id UUID PRIMARY KEY,
-    user_id UUID NOT NULL,
-    FOREIGN KEY (user_id) REFERENCES users(id)
-);
-```
-
-The foreign key has no `ON DELETE` rule, so deleting a parent that still has children fails with a `ForeignKeyError`.
-
-## Belongs-to
-
-The child declares a single reference:
-
-```chameleon
-entity Order {
-    id: uuid primary,
-    user_id: uuid,
-    user: User,
-}
-
-entity User {
-    id: uuid primary,
-    orders: [Order] via user_id,
-}
-```
-
-Syntax: `name: Target,`
-
-<Warning>
-  A belongs-to relation does not infer or create anything on its own. The `user_id` field must be declared by you, the checker does not verify that it exists, and **no foreign key constraint is generated from it**. Only a has-many on the other side produces the constraint. Declare both sides if you want the constraint.
-</Warning>
-
-## Querying relations
-
-Eager loading (`Include`) and filtering on a related field (`Filter("orders.total", ...)`) work from the **has-many** side. See [Relations in queries](/queries/relations).
+`via user_id` means "find the `Order` rows where `order.user_id = user.id`". It describes the same foreign key as the belongs-to above. If both sides are declared, the schema produces **one** constraint. If they disagree on the columns, the target or the action, `validate` fails.
 
 ## Both sides
 
@@ -68,7 +65,6 @@ Eager loading (`Include`) and filtering on a related field (`Filter("orders.tota
 entity User {
     id: uuid primary,
     orders: [Order] via user_id,
-    posts: [Post] via author_id,
 }
 
 entity Order {
@@ -77,18 +73,62 @@ entity Order {
     user_id: uuid,
     user: User,
 }
+```
 
-entity Post {
+Declare both sides when you want to query from either entity. Eager loading (`Include`) and filtering on a related field (`Filter("orders.total", ...)`) work from the **has-many** side. See [Relations in queries](/queries/relations).
+
+## Referential actions
+
+Add `on delete` and `on update` after the relation's `via`. The actions are `cascade`, `restrict`, `set null`, `set default` and `no action`.
+
+```chameleon
+entity Order {
     id: uuid primary,
-    title: string,
-    author_id: uuid,
-    author: User,
+    user_id: uuid,
+    user: User via user_id on delete cascade on update restrict,
 }
 ```
 
+```sql
+CONSTRAINT "orders_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE RESTRICT
+```
+
+- Without a clause, PostgreSQL applies its default (`NO ACTION`) and the schema records the action as absent. Writing `no action` explicitly is a different declaration, so it changes the schema digest.
+- `set null` needs every local key field to be `nullable`.
+- `set default` needs every non-nullable local key field to declare a `default`.
+- The `SET NULL (column list)` form is not supported.
+
+With no `on delete` clause, deleting a parent that still has children fails with a `ForeignKeyError`.
+
+## Composite keys
+
+A relation can name several columns, in order, and can reference any primary or unique key of the target, not only its primary key:
+
+```chameleon
+entity Team {
+    tenant: int,
+    code: string,
+    number: int,
+    primary (tenant, number);
+    unique (tenant, code);
+}
+
+entity WorkItem {
+    id: int primary,
+    tenant: int,
+    team_code: string,
+    team: Team via (tenant, team_code) references (tenant, code)
+        on delete restrict on update cascade,
+}
+```
+
+- `via (a, b)` lists the local columns. `references (x, y)` lists the target columns. Omitting `references` selects the target's primary key.
+- The referenced columns must be the target's primary key or one of its `unique` keys, in the same order and with the same types.
+- Column order matters. The generated constraint keeps it.
+
 ## Optional relations
 
-Relations accept no modifiers. Make the foreign key field nullable:
+Relations accept no `nullable` modifier. Make the key field nullable:
 
 ```chameleon
 entity Order {
@@ -99,104 +139,83 @@ entity Order {
 
 entity Coupon {
     id: uuid primary,
-    orders: [Order] via coupon_id,
 }
 ```
 
 `coupon: Coupon nullable,` is a parse error.
 
+## Self-references and cycles
+
+A table can reference itself:
+
+```chameleon
+entity Category {
+    id: uuid primary,
+    parent_id: uuid nullable,
+    parent: Category via parent_id on delete set null,
+    children: [Category] via parent_id,
+}
+```
+
+A self-reference is part of the `CREATE TABLE` statement. A cycle between two or more tables is also valid. For those, the migration creates the tables first and then adds the constraint that closes the cycle, inside one guarded `DO` block. See [Migrations](/guides/migrations#how-the-script-is-ordered).
+
+Validation accepts cycles, but the database still checks every row. If both sides of a cycle are required and not nullable, inserting the first pair of rows can fail even though the schema is valid. Make one edge nullable and insert the first row with `null`.
+
 ## Many-to-many
 
-There is no direct many-to-many. Use a join entity, with a has-many from each side so that both foreign keys are created:
+There is no direct many-to-many. Use a join entity. A composite primary key removes the need for a surrogate `id`:
 
 ```chameleon
 entity Post {
     id: uuid primary,
     title: string,
-    post_tags: [PostTag] via post_id,
 }
 
 entity Tag {
     id: uuid primary,
     name: string,
-    post_tags: [PostTag] via tag_id,
 }
 
 entity PostTag {
-    id: uuid primary,
     post_id: uuid,
     tag_id: uuid,
     post: Post,
     tag: Tag,
+    primary (post_id, tag_id);
 }
 ```
 
-This produces `post_tags` with `FOREIGN KEY (post_id) REFERENCES posts(id)` and `FOREIGN KEY (tag_id) REFERENCES tags(id)`.
+This produces `post_tags` with two foreign keys and the primary key `(post_id, tag_id)`.
 
 ## What `validate` checks
 
 | Rule | Error |
 |------|-------|
 | Target entity exists | `Entity 'X' references unknown entity 'Y' in relation 'r'` |
-| `via` field exists in the target | `Relation 'r' in 'X' references foreign key 'fk', but 'Y' has no such field` |
-| No cycle of has-many relations | `Circular dependency detected: ["U", "O", "U"]` |
-
-### What is not checked
-
-- **Foreign key type.** A `via` field of type `string` pointing at a `uuid` primary key passes `validate`, and the migration then fails in PostgreSQL. Keep the types identical.
-- **The belongs-to field.** `author: User` without any `author_id` passes.
-- **The parent's primary key name.** The generated constraint references `parent_table(id)`.
+| The key fields exist in the entity that holds them | `validate` names the relation and the missing field |
+| Each local column has the type of the column it references | `validate` reports the mismatch |
+| The referenced columns are the target's primary key or a `unique` key, in the same order | `validate` reports the relation |
+| Both sides of one foreign key agree | `validate` names both declarations |
+| `set null` and `set default` have what they need | `validate` reports the relation |
 
 ## Limitations
 
-### No self-referential relations
-
-A has-many that points at its own entity is reported as a cycle:
-
-```chameleon
-entity Category {
-    id: uuid primary,
-    parent_id: uuid nullable,
-    children: [Category] via parent_id,
-}
-```
-
-```
-Circular dependency detected: ["Category", "Category"]
-```
-
-The same happens when two entities have a has-many to each other. Cycles made only of belongs-to relations are allowed.
-
-For a tree, keep the foreign key as a plain field and resolve the hierarchy in your code:
-
-```chameleon
-entity Category {
-    id: uuid primary,
-    name: string,
-    parent_id: uuid nullable,
-}
-```
-
-Note that PostgreSQL gets no foreign key for `parent_id` in that case.
-
-### Other limits
-
-- No `ON DELETE` / `ON UPDATE` rules
-- No composite keys
-- Foreign keys always reference the `id` column
+- No direct many-to-many.
+- Migrations are create-only. A relation added to an entity whose table already exists does not create a constraint on that table, and nothing in the output says so. Compare the live table with `chameleon introspect`, or run `\d table` in `psql`.
+- An existing table that lacks a deferred constraint is reported with a `CH001` notice. See [Migrations](/guides/migrations#existing-tables).
 
 ## Best practices
 
 <Tip>
-  **Name foreign keys `{entity}_id`.**
+  **Name foreign keys `{relation}_id`** so a bare `name: Target,` resolves without a `via`.
 </Tip>
 
 <Tip>
-  **Declare both sides** so the database constraint exists and queries can start from either entity.
+  **Declare both sides** only when you want to query from either entity. The constraint exists with one.
 </Tip>
 
 <Tip>
-  **Give the foreign key the same type as the parent's `id`**, since `validate` will not.
+  **Give a self-reference a nullable key** so the first row can be inserted.
 </Tip>
 
 ## Next steps
@@ -206,6 +225,6 @@ Note that PostgreSQL gets no foreign key for `parent_id` in that case.
     Include and relation filters
   </Card>
   <Card title="Constraints" icon="shield-check" href="/schema/constraints">
-    Nullable foreign keys
+    Primary, unique and composite keys
   </Card>
 </CardGroup>

@@ -21,8 +21,9 @@ By default it only shows what would happen. Without `--apply` it is a pure previ
 
 For the schema as a whole, the script contains:
 
-1. One `CREATE TABLE IF NOT EXISTS "<table>" (...)` per entity, in dependency order, with primary keys, unique constraints, defaults and foreign keys.
-2. Columns are ordered primary key first, then alphabetically; the output is deterministic.
+1. One `CREATE TABLE IF NOT EXISTS "<table>" (...)` per entity, in dependency order, with primary keys (single or composite), unique constraints, defaults and foreign keys, including `ON DELETE` and `ON UPDATE`. Identifiers are quoted and keep their case.
+2. Columns are ordered primary key first, then by name; the output is deterministic.
+3. For a cycle between two or more tables, one guarded `DO` block that adds the constraints closing the cycle after the tables exist. See [How the script is ordered](/guides/migrations#how-the-script-is-ordered).
 
 There is no diff against the live database. The script is the same whether the tables exist or not, and whether the schema changed by one field or by fifty.
 
@@ -85,9 +86,9 @@ chameleon migrate --dry-run
 Migration SQL:
 ─────────────────────────────────────────────────
 
-CREATE TABLE IF NOT EXISTS users (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+CREATE TABLE IF NOT EXISTS "users" (
+    "id" UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    "created_at" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     ...
 );
 ...
@@ -225,7 +226,9 @@ ChameleonDB does not create backups. `migrate --apply` says so in its output. `f
 
 ## Limits and behavior to know
 
-- **Whole-schema script** - Every entity is included; existing tables are skipped.
+- **Whole-schema script** - Every entity is included; existing tables are skipped, so a new foreign key, column or name does not reach a table that already exists. See [Existing tables](/guides/migrations#existing-tables).
+- **`up_to_date`** - Compares the schema with the recorded version, not with the live database. A preview can say `up_to_date` and print no SQL while the physical names would change.
+- **`CH001` notices** - A pre-existing table that lacks a constraint the `DO` block would add is reported in `data.differences` (JSON) and printed as a notice.
 - **Single statement batch** - The script runs as one `Exec`. Partial failure behavior depends on PostgreSQL; do not assume it is wrapped in a transaction.
 - **Timeouts** - 30 seconds for the whole command and 10 seconds to connect.
 - **Connection** - The CLI and the Go library read `sslmode` and the other connection-string parameters (`sslrootcert`, `sslcert`, `sslkey`). Without `sslmode` the default is `prefer`: TLS when the server offers it, certificate not verified, plain text otherwise. For a database that you reach over a network you do not control, use `sslmode=verify-full` with `sslrootcert`. See [Database connection and TLS](/security/best-practices#database-connection-and-tls).

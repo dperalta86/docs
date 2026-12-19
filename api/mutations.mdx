@@ -65,7 +65,7 @@ func (ib *InsertBuilder) Execute(ctx context.Context) (*InsertResult, error)
 **InsertResult fields:**
 
 <ResponseField name="ID" type="interface{}">
-  Primary key of the inserted record
+  Primary key of the inserted record. It is the scalar value for a single-column key and an `engine.Key` (a map from field name to value) for a composite key. It is `nil` for a [keyless](/schema/constraints#entities-without-a-key) entity. See [Row identity](/api/engine#row-identity).
 </ResponseField>
 
 <ResponseField name="Record" type="map[string]interface{}">
@@ -130,11 +130,15 @@ result, err := eng.Insert("Post").
 Starts a new UPDATE operation.
 
 ```go
-func (e *Engine) Update(entity string) UpdateMutation
+func (e *Engine) Update(entity string, key ...any) UpdateMutation
 ```
 
 <ParamField path="entity" type="string" required>
   Entity name to update (e.g., "User", "Post")
+</ParamField>
+
+<ParamField path="key" type="any" default="none">
+  Optional primary key of the row. A scalar for a single-column key, an `engine.Key` for a composite key. The mutation then filters by the full key. A partial key is rejected before any SQL runs. See [Row identity](/api/engine#row-identity).
 </ParamField>
 
 ### Set()
@@ -257,11 +261,15 @@ result, err := eng.Update("User").
 Starts a new DELETE operation.
 
 ```go
-func (e *Engine) Delete(entity string) DeleteMutation
+func (e *Engine) Delete(entity string, key ...any) DeleteMutation
 ```
 
 <ParamField path="entity" type="string" required>
   Entity name to delete from (e.g., "User", "Post")
+</ParamField>
+
+<ParamField path="key" type="any" default="none">
+  Optional primary key of the row, as for `Update()`. With a key, the full key is used in the `WHERE` clause. A partial key is rejected before any SQL runs.
 </ParamField>
 
 ### Filter()

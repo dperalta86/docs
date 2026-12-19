@@ -13,6 +13,8 @@ Modifiers can appear in any order after the type. An [annotation](/schema/annota
 
 ## Primary keys
 
+A single column uses the `primary` modifier:
+
 ```chameleon
 entity User {
     id: uuid primary,
@@ -20,26 +22,45 @@ entity User {
 }
 ```
 
-**Rules checked by `validate`:**
+**SQL:** `"id" UUID PRIMARY KEY`
 
-- Each entity has exactly one `primary` field
+A composite key lists two or more fields, in order, at the entity level:
 
+```chameleon
+entity Membership {
+    tenant: int,
+    user_id: uuid,
+    role: string,
+    primary (tenant, user_id);
+}
 ```
-Entity 'User' has no primary key
-Entity 'User' has multiple primary keys: ["id", "email"]
-```
 
-**SQL:** `id UUID PRIMARY KEY`
+**SQL:** `PRIMARY KEY ("tenant", "user_id")`
 
-<Warning>
-  Name your primary key `id`. A has-many relation generates `FOREIGN KEY (...) REFERENCES parent_table(id)`, with the column name fixed to `id`, and eager loading also expects `id`. An entity with a different primary key name (for example `code: string primary`) works on its own, but if it is the parent of a has-many relation the migration fails in PostgreSQL because the referenced `id` column does not exist.
-</Warning>
+The entity-level declaration ends with `;`, like `unique (...)` below. A field-level `primary` and an entity-level `primary (...)` cannot be used in the same entity.
+
+**Rules checked by `validate`:** every entity declares a primary key (field-level or entity-level) or declares `keyless;`.
+
+The key does not have to be called `id`. A relation references the target's primary key by default, or any `unique` key you name with `references`. See [Relations](/schema/relations#composite-keys).
 
 Other limits:
 
-- Composite primary keys are not supported.
 - `primary nullable` is accepted by the checker, but the generated column is simply `PRIMARY KEY`, which is always `NOT NULL`. Do not combine them.
 - A primary key can have a `default` (for example `default uuid()`), but not an annotation.
+
+### Entities without a key
+
+A table that has no primary key must say so:
+
+```chameleon
+entity Reading {
+    observed_at: timestamp default now(),
+    value: decimal,
+    keyless;
+}
+```
+
+`keyless;` is an explicit choice, not a default. A keyless entity has no row identity: `Get`, `FilterKey` and keyed `Update` or `Delete` do not apply to it, and it can be read but not updated or deleted by identity. See [Row identity in Go](/api/engine#row-identity). Unique constraints are still allowed on a keyless entity.
 
 ## Unique
 
@@ -51,9 +72,21 @@ entity User {
 }
 ```
 
-**SQL:** `email VARCHAR NOT NULL UNIQUE`
+**SQL:** `"email" VARCHAR NOT NULL UNIQUE`
 
-- Composite unique constraints are not supported.
+For a combination of fields, declare an entity-level `unique`. Several are allowed:
+
+```chameleon
+entity Page {
+    id: uuid primary,
+    tenant: int,
+    slug: string,
+    unique (tenant, slug);
+}
+```
+
+**SQL:** `UNIQUE ("tenant", "slug")`
+
 - PostgreSQL treats `NULL` values as distinct, so a `unique nullable` column allows several `NULL`s.
 - A `unique` field cannot have an annotation.
 

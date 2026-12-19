@@ -157,6 +157,10 @@ pub fn check_relations(schema: &Schema) -> Vec<TypeCheckError> {
 
 ### Circular Dependency Detection
 
+<Note>
+  In v1.5.0-alpha this check no longer applies to `has-many` and `belongs-to` relations: self-references and cycles between entities are valid, and the generated migration handles them. It remains only for legacy relation kinds that the schema language does not produce. See [Relations](/schema/relations#self-references-and-cycles).
+</Note>
+
 ```rust
 pub fn check_circular_dependencies(schema: &Schema) -> Vec<TypeCheckError> {
     let mut errors = Vec::new();

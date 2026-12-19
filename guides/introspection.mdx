@@ -6,7 +6,7 @@ description: Generate a draft .cham schema from an existing PostgreSQL database
 `chameleon introspect` reads the tables of an existing PostgreSQL database and writes a draft `.cham` schema. It is useful to:
 
 - Start from an existing database
-- Compare what is in the database with your schema
+- Read what is in the database next to your schema, by hand (a drift report is planned)
 - Get a baseline to edit by hand
 
 <Note>
@@ -80,22 +80,25 @@ If the variable is unset or empty the command fails with `environment variable D
 
   <Step title="Review the generated schema">
     ```chameleon
-    entity User {
+    naming exact;
+
+    entity Users {
         id: uuid primary,
         email: string unique,
         name: string,
         created_at: timestamp,
     }
 
-    entity Post {
+    entity Posts {
         id: uuid primary,
         title: string,
         content: string,
         author_id: uuid,
+        author: Users,
     }
     ```
 
-    Table names become PascalCase entity names (`users` becomes `User`, `user_posts` becomes `UserPost`).
+    The file starts with `naming exact;`, so the physical table names stay as the database has them. Table names become PascalCase entity names (`users` becomes `Users`, `user_posts` becomes `UserPosts`). The foreign key on `author_id` became a belongs-to relation. The exact text can differ from this sketch.
   </Step>
 
   <Step title="Validate and complete it">
@@ -109,51 +112,31 @@ If the variable is unset or empty the command fails with `environment variable D
 
 ## What it produces, and what it does not
 
-Produced: one entity per table, its columns with mapped types, `primary` and `unique`.
+Produced: one entity per table, its columns with mapped types and supported defaults, primary and unique keys (composite keys stay one key, in order), foreign keys as belongs-to relations with their `on delete` and `on update`, and `keyless;` for a table without a primary key.
 
 Not produced, so you add it by hand:
 
-- **Relations.** Foreign keys are left as comments for you to review. Write the relations yourself:
+- **Logical names.** The tool uses the physical names. Choose the entity, field and relation names you want, and keep the physical names with `@table` and `@column`.
+- **Inverse relations.** Add a has-many where you want to query from the parent:
 
   ```chameleon
-  entity User {
+  entity Users {
       id: uuid primary,
-      posts: [Post] via author_id,
-  }
-
-  entity Post {
-      id: uuid primary,
-      author_id: uuid,
-      author: User,
+      posts: [Posts] via author_id,
   }
   ```
 
-- **Defaults.** `DEFAULT NOW()` and the like are not copied.
 - **Nullability.** Review which fields should be `nullable`.
-- **Indexes, views, triggers and other constraints.**
+- **Anything the generated schema cannot represent.** Checks, exclusion constraints, partial indexes, deferrable foreign keys, `MATCH FULL` and partitioning are reported in `data.unsupported` and left out. Ordinary indexes, views, triggers, row-level security and sequences are skipped.
 
-### Type mapping
+### Findings
 
-| PostgreSQL | ChameleonDB | Warning |
-|------------|-------------|---------|
-| `uuid` | `uuid` | |
-| `text`, `character varying`, `character` | `string` | |
-| `bigint` | `int` | |
-| `integer`, `smallint` | `int` | The DSL `int` is 64-bit; the column is narrower |
-| `numeric`, `decimal` | `decimal` | |
-| `double precision` | `float` | |
-| `real` | `float` | The DSL `float` is binary64; the column is binary32 |
-| `boolean` | `bool` | |
-| `timestamp with time zone` | `timestamp` | |
-| `timestamp without time zone` | `timestamp` | The column holds wall-clock readings; the DSL `timestamp` is an instant |
-| `date` | `date` | |
-| `jsonb`, `json` | `json` | `json` keeps text and key order; the DSL `json` does not |
-| anything else (arrays, enums, ...) | `string` | **Unmapped**, listed in the output |
+`--json` adds `data.foreign_keys` and `data.unsupported` to the version 1 envelope, next to `data.warnings` and `data.unmapped`. Read all four before you use the file. A column whose type has no mapping gets a `string` placeholder and a finding. This includes `varchar(n)`, `char(n)`, `numeric(p,s)`, `real`, `json` and enums.
 
-Warnings are `// WARNING:` comments on the field and appear in `--json` as `data.warnings` and `data.unmapped`. See [`chameleon introspect`](/cli/introspect#type-mapping).
+The full mapping and the list of constructs are in [`chameleon introspect`](/cli/introspect#type-mapping).
 
 <Warning>
-  Unmapped types silently become `string`. Review every field that is not a plain scalar.
+  A placeholder type is not the original type. Review every field that has a warning or a finding.
 </Warning>
 
 ## Integrity mode
@@ -198,8 +181,8 @@ Use a read-only database role for the connection. Introspection only reads catal
 ## After introspecting
 
 1. Validate each file with `chameleon validate <file>`.
-2. Add relations, defaults and nullability.
-3. Rename entities if you want different names.
+2. Read every warning and every finding. Add has-many relations, check nullability and defaults.
+3. Rename entities if you want different names. Keep the physical names with `@table` and `@column`.
 4. Preview with `chameleon migrate --dry-run` and read the SQL.
 
 <Warning>

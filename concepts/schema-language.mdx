@@ -71,13 +71,17 @@ entity User {
 
 ### Primary key
 
-Every entity must have exactly one primary key:
+Every entity declares a primary key or says it has none. A single field uses `primary`; several fields use an entity-level declaration, in key order:
 
 ```chameleon
 id: uuid primary,
 ```
 
-An entity without one is rejected: `Entity 'Post' has no primary key`.
+```chameleon
+primary (tenant, user_id);
+```
+
+A table with no key must declare `keyless;`. An entity with neither is rejected, and so is an entity that mixes a field-level `primary` with an entity-level one. See [Constraints](/schema/constraints#primary-keys).
 
 ### Unique
 
@@ -107,7 +111,19 @@ The default must match the field type; the type checker rejects mismatches.
 
 ## Relations
 
-Relations are declared inside an entity, next to the fields. There are two forms.
+Relations are declared inside an entity, next to the fields. A relation is a foreign key constraint with two views: **belongs-to** on the entity that holds the key columns and **has-many** on the entity that is referenced.
+
+### Belongs-to: `Target`
+
+```chameleon
+entity Post {
+    id: uuid primary,
+    author_id: uuid,
+    author: User,
+}
+```
+
+The key columns resolve from an explicit `via`, from the `via` of a has-many that points back, or from a field named `<relation>_id`. A resolved belongs-to creates the foreign key on its own.
 
 ### Has-many: `[Target] via foreign_key`
 
@@ -116,23 +132,17 @@ entity User {
     id: uuid primary,
     posts: [Post] via author_id,
 }
-
-entity Post {
-    id: uuid primary,
-    author_id: uuid,
-    author: User,
-}
 ```
 
-`via` names the field in the target entity that holds the foreign key, and that field must exist. A has-many without `via` is rejected.
+`via` names the field in the target entity that holds the foreign key, and that field must exist. A has-many without `via` is rejected. It describes the same constraint as the matching belongs-to, so declaring both produces one foreign key.
 
-### Belongs-to: `Target`
+### Actions and composite keys
 
-A relation to a single entity, as `author: User` above. The foreign key field (`author_id`) is a normal field you declare yourself.
+`on delete` and `on update` take `cascade`, `restrict`, `set null`, `set default` or `no action`. `via (a, b)` and `references (x, y)` name several columns, in order. See [Relations](/schema/relations).
 
 ### Foreign keys in the generated SQL
 
-Foreign key constraints are generated from has-many relations (`FOREIGN KEY (author_id) REFERENCES users(id)`). A belongs-to relation on its own does not generate a constraint.
+Each resolved relation generates one `FOREIGN KEY` constraint (`CONSTRAINT "posts_author_id_fkey" FOREIGN KEY ("author_id") REFERENCES "users"("id")`). It exists on **new** tables only; migrations never change a table that already exists.
 
 <Note>
   A one-to-one shape can be modeled with a belongs-to relation plus a `unique` foreign key field. There is no dedicated one-to-one syntax.
@@ -212,9 +222,9 @@ Schemas go through two stages:
 
 The type checker verifies that:
 
-- Every entity has exactly one primary key
+- Every entity has a primary key, or declares `keyless;`
 - Relation targets exist
-- Has-many relations declare `via`, and the foreign key field exists
+- Has-many relations declare `via`, and the key fields exist with the types of the columns they reference
 - Entity and field names are not duplicated
 - Defaults match their field type
 - `@vector` is only used on `vector(N)` fields, and backend annotations are not placed on primary or unique fields
@@ -266,7 +276,7 @@ Applying that change to an existing table (for example `ALTER TABLE ... ADD COLU
 
 ## Best practices
 
-1. Use clear entity names (`User`, `Post`), in PascalCase. Table names are derived as snake_case plurals (`OrderItem` becomes `order_items`, `Category` becomes `categories`); see [Entities](/schema/entities#table-names).
+1. Use clear entity names (`User`, `Post`), in PascalCase. Table names are derived as snake_case plurals (`OrderItem` becomes `order_items`, `Category` becomes `categories`); see [Entities](/schema/entities#table-and-column-names).
 2. Always define a primary key.
 3. Declare foreign key fields explicitly and connect them with `via`.
 4. Commit your `.cham` files to version control.

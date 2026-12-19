@@ -13,11 +13,11 @@ Read the tables of an existing PostgreSQL database and write a starting `.cham` 
 
 ## Description
 
-`introspect` connects to the database, lists its tables and columns and writes a schema file. Treat the result as a **first draft** that you review and edit by hand: it captures tables, columns, primary keys and unique constraints, and little else (see [Limitations](#limitations)).
+`introspect` connects to the database, reads the catalog of the `public` schema in a read-only snapshot and writes a schema file. Treat the result as a **first draft** that you review and edit by hand. It reads columns, supported types and defaults, ordered primary and unique keys, and foreign keys with their referenced columns and actions. It cannot recover logical names, and it reports what it cannot represent. See [Limitations](#limitations).
 
 It only reads from the database. It writes one file, under `schemas/`.
 
-Only PostgreSQL is supported.
+Only PostgreSQL is supported. PostgreSQL 16 is the tested version.
 
 ## Arguments
 
@@ -56,20 +56,7 @@ Only PostgreSQL is supported.
 chameleon introspect "postgresql://user:password@localhost/mydb"
 ```
 
-```
-ℹ Introspecting database...
-✓ Database detected
-ℹ Scanning tables...
-✓ Found 2 table(s)
-ℹ Generating schema...
-✓ Schema written to schemas/schema.cham
-⚠ 1 column(s) do not meet the contract of the suggested type:
-  users.created_at (timestamp without time zone -> timestamp): the column holds wall-clock readings without a zone; the DSL timestamp is an instant
-ℹ Next steps:
-  1. Review schema and adjust relations manually
-  2. Run: chameleon validate
-  3. Use with your application
-```
+The command writes the schema under `schemas/` and prints a summary, one line for each warning and one for each unsupported construct.
 
 Given:
 
@@ -90,29 +77,28 @@ CREATE TABLE posts (
 );
 ```
 
-the generated file contains one entity per table (`users` becomes `User`, `user_posts` becomes `UserPost`), with the mapped field types. Foreign keys are noted as comments for you to review, not turned into relations.
+the generated file starts with `naming exact;` and has one entity per table. Table names become PascalCase (`order_items` becomes `OrderItems`, `users` becomes `Users`). Physical names are kept exactly: an `@table` or `@column` override preserves a spelling that the naming rule would change. A column whose name is not a valid field identifier gets an ASCII alias and `@column`. The foreign key `author_id` becomes a belongs-to relation (for example `author`).
 
 <Note>
   `chameleon validate` with no argument looks for `schema.cham` in the current directory. For a file under `schemas/`, pass the path: `chameleon validate schemas/schema.cham`.
 </Note>
 
-## Add relations by hand
+## Relations and keys
+
+Each supported foreign key generates a **belongs-to** relation, with `on delete` and `on update` when the catalog records an action. A single column such as `author_id` suggests the name `author` when it is free. Otherwise the name combines the referenced table, `_by_` and the key columns. A composite foreign key and a composite `UNIQUE` or `PRIMARY KEY` stay one key, with their column order.
+
+`introspect` does **not** infer the inverse collection. Add a has-many by hand where you want to query from the parent:
 
 ```chameleon
-entity User {
+entity Users {
     id: uuid primary,
-    email: string unique,
-    name: string,
-    posts: [Post] via author_id,
-}
-
-entity Post {
-    id: uuid primary,
-    title: string,
-    author_id: uuid,
-    author: User,
+    posts: [Posts] via author_id,
 }
 ```
+
+PostgreSQL stores one code for an omitted action and for an explicit `NO ACTION`, so both appear as `null` in the JSON and are left out of the file.
+
+A table without a primary key produces `keyless;`. See [Constraints](/schema/constraints#entities-without-a-key).
 
 ## Integrity mode
 
@@ -142,33 +128,62 @@ If the output file exists, you are asked what to do:
 
 ## Type mapping
 
-`introspect` reads `information_schema.columns.data_type`, so lengths and precision (`varchar(n)`, `numeric(p,s)`) are not seen.
+`introspect` reads the PostgreSQL catalog type of each column. The catalog can hold more types than the schema language can declare. A **warning** means the suggested declaration changes something about the original column. An **`unsupported_type`** finding means the observed type has no mapping, so the column is excluded from the supported storage description.
 
-| PostgreSQL | ChameleonDB | Warning |
-|------------|-------------|---------|
-| `uuid` | `uuid` | |
-| `text`, `character varying`, `character` | `string` | |
+| PostgreSQL | Generated type | Finding |
+|------------|----------------|---------|
 | `bigint` | `int` | |
-| `integer`, `smallint` | `int` | The DSL `int` is 64-bit; the column is narrower |
-| `numeric`, `decimal` | `decimal` | |
+| `smallint`, `integer`, `serial` | `int` | Warning: the DSL `int` is 64-bit. `serial` also reports its sequence default as `unsupported_default` |
+| `text`, unbounded `varchar` | `string` | |
+| `varchar(n)`, `char(n)` | `string` | `unsupported_type`: the length limit cannot be kept |
+| unbounded `numeric` | `decimal` | |
+| `numeric(p,s)` | `decimal` | `unsupported_type`: precision and scale cannot be kept |
 | `double precision` | `float` | |
-| `real` | `float` | The DSL `float` is binary64; the column is binary32 |
+| `real` | `float` | `unsupported_type`: the DSL has binary64 only |
 | `boolean` | `bool` | |
-| `timestamp with time zone` | `timestamp` | |
-| `timestamp without time zone` | `timestamp` | The column holds wall-clock readings; the DSL `timestamp` is an instant |
+| `uuid` | `uuid` | |
 | `date` | `date` | |
+| `timestamp with time zone` | `timestamp` | |
+| `timestamp without time zone` | `timestamp` | Warning: the column holds wall-clock readings; the DSL `timestamp` is an instant |
 | `jsonb` | `json` | |
-| `json` | `json` | The column keeps text and key order; the DSL `json` does not |
-| anything else (arrays, enums, ...) | `string` | **Unmapped** |
+| `json` | `json` | `unsupported_type`: the DSL uses `jsonb` semantics and loses text and key order |
+| `bytea` | `string` placeholder | Listed in `data.unmapped` |
+| arrays | `[T]` of the mapped element | The element mapping applies, so `integer[]` warns and `varchar(3)[]` is unsupported |
+| enums and other types | `string` placeholder | `unsupported_type`, listed in `data.unmapped` |
 
-Each warning is a `// WARNING:` comment on the field, is printed after the schema is written, and is listed in `--json` as `data.warnings`. An unmapped type is written as `string`, with a comment, and listed in `data.unmapped`. Each item has `table`, `column`, `sql_type`, `dsl_type`, `kind` and `message`. Review every field that has a warning. See [Fields and types](/schema/fields-types) for the contracts.
+Supported literal defaults, `now()`, `CURRENT_TIMESTAMP` and `gen_random_uuid()` become DSL defaults. An unrecognized default, an identity column or a generated column is reported as `unsupported_default`. Default expressions are never executed.
+
+Each warning is a `// WARNING:` comment on the field and is listed in `--json` as `data.warnings`. A placeholder type is listed in `data.unmapped`. Each item has `table`, `column`, `sql_type`, `dsl_type`, `kind` and `message`. Review every field that has a warning. See [Fields and types](/schema/fields-types) for the contracts.
+
+## JSON output
+
+The version 1 envelope gains two arrays in `data`. They are additive, so `schema_version` stays `1`.
+
+- `foreign_keys` has one entry per supported key: `table`, `columns`, `referenced_table`, `referenced_columns`, `on_delete` and `on_update`.
+- `unsupported` lists what the generated schema does not represent, in path and construct order. Each entry has `construct`, `detail` and `path`.
+
+| `construct` | What it means |
+|-------------|---------------|
+| `check_constraint` | A `CHECK` constraint |
+| `exclusion_constraint` | An `EXCLUDE` constraint |
+| `partial_index` | An index with a `WHERE` clause |
+| `deferrable_foreign_key` | A foreign key that is `DEFERRABLE` |
+| `fk_match_full` | A foreign key with `MATCH FULL` |
+| `set_null_column_list` | A column list on `SET NULL` or `SET DEFAULT` |
+| `unsupported_type` | A column type with no mapping |
+| `unsupported_default` | A default, identity or generated column that cannot be represented |
+| `partitioned_table` | A partitioned root. The partition strategy, key and bounds are not in the file |
+
+These objects are left out of the generated constraints. If a type is unsupported, the supported projection leaves out that column and every key that depends on it, including on the referenced side.
 
 ## Limitations
 
-- **Relations** - You write the relations. `introspect` is meant to list foreign keys as comments, but it does not detect them today (a known bug), so check the constraints of your tables by hand
-- **Defaults** - Not copied (for example `DEFAULT NOW()` is not reproduced)
-- **Indexes, views, triggers, other constraints** - Not captured; only primary keys and unique columns
-- **Schemas** - Intended for tables in the default schema
+- **Logical names** - The tool uses the physical names. You choose the entity, field and relation names.
+- **Inverse relations** - Not inferred. Add has-many declarations yourself.
+- **Indexes, views, triggers, row-level security, sequences, enum definitions** - Not captured. Ordinary secondary indexes and views are skipped silently. A partial index is reported.
+- **Partitions** - A partitioned root is reported. Individual partitions are skipped. Check the original partition definition before you apply a generated schema to an empty database.
+- **Schemas** - Only the `public` schema. Temporary tables are skipped.
+- **Inheritance** - A parent and its children are read as separate tables, and the inheritance link is dropped.
 
 ## Errors
 

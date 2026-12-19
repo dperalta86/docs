@@ -45,7 +45,7 @@ Alongside, driven by the CLI:
 ### Rust core (`chameleon-core`)
 
 - **Parser** - Turns `.cham` source into an AST with a LALRPOP grammar: entities, fields, relations, modifiers, defaults and annotations.
-- **Type checker** - Validates the AST: primary keys, relation targets, foreign keys, annotations, defaults and circular dependencies.
+- **Type checker** - Validates the AST: primary keys (or `keyless;`), relation targets, key columns and their types, referential actions, annotations, defaults and storage names.
 - **SQL generation** - Builds parameterized queries. Values are bound as `$1..$n` and identifiers are validated against the schema and quoted.
 - **Mutation generation** - Insert, update and delete statements built the same way.
 - **Migration generation** - A create-only DDL script: one `CREATE TABLE IF NOT EXISTS` per entity, in dependency order. It never drops or alters.

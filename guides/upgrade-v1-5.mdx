@@ -1,0 +1,118 @@
+---
+title: "Upgrade to v1.5"
+description: "Move a PostgreSQL project from v1.4 to v1.5.0-alpha without surprises"
+---
+
+v1.5.0-alpha changes the physical names that ChameleonDB asks PostgreSQL for, creates foreign keys from belongs-to relations, and uses a new digest format. None of it touches an existing table by itself, but a new name can make your application read an empty table or look for a column that is not there.
+
+<Warning>
+  **Check physical names before you switch binaries.** An up-to-date vault can still point at a database that has the old names. Rehearse the change on a disposable copy of your database. Use the matching CLI and native library. Source builds need Go 1.26.12 or newer.
+</Warning>
+
+## What changes
+
+| Area | v1.4 | v1.5.0-alpha |
+|------|------|--------------|
+| Identifiers | Unquoted, so PostgreSQL folded them to lowercase | Always quoted and case-preserving |
+| Plural rule | Added `s` after the endings that now take `es` | `x`, `z`, `ch`, `sh` take `es`; `Quiz` is `quizzes`, `Buzz` is `buzzes` |
+| Naming | One rule | `naming plural;` or `naming exact;`, plus `@table` and `@column` |
+| Belongs-to | Created nothing | Creates a foreign key by itself |
+| Keys | Exactly one primary key | Composite keys, and `keyless;` for a table with no key |
+| Digest | `chm1:sha256:` | `chm2:sha256:` |
+| Introspection | Names and columns | Foreign keys, composite keys, findings in JSON |
+
+## 1. Compare the declaration with PostgreSQL
+
+From a project with an existing vault, run these with v1.5:
+
+```bash
+chameleon verify --json
+chameleon validate
+chameleon migrate --dry-run --json
+```
+
+Stop on an integrity error. If `readonly` blocks the preview, follow [Integrity Modes](/concepts/integrity-modes).
+
+<Note>
+  A preview can write a journal entry. It does **not** upgrade recorded digests and it does **not** query the live database. If `data.up_to_date` is `true`, the CLI can omit the SQL even though the physical names would change. A schema that you did not edit looks "up to date" until your next schema change makes the new names appear.
+</Note>
+
+Check the real tables, columns and constraints yourself, for example with `\d public.quizs` in `psql`. For a larger inventory, run `chameleon introspect env:DATABASE_URL -o observed.cham --json` in a separate working directory with its own `schemas/` folder, and keep the file outside the project's schema paths. Read `unsupported`, `warnings` and `unmapped`. See [`chameleon introspect`](/cli/introspect).
+
+## 2. Choose the physical names
+
+| What exists | What to declare |
+|-------------|-----------------|
+| `order_items` for `OrderItem` | Keep the default English plural rule |
+| `order_item` for `OrderItem` and similar singular tables | `naming exact;` before the first entity. It still converts PascalCase to snake_case |
+| A mix of conventions, or a quoted table such as `"Order"` | Keep the best project-wide rule and put `@table("Order")` before that entity |
+| A v1.4 field `displayName` stored as `displayname` | `displayName: string @column("displayname"),`, or coordinate a manual column rename |
+
+PostgreSQL folded unquoted names to lowercase in v1.4. A query for `"displayName"` fails with `SQLSTATE 42703` on a table that only has `displayname`. Lowercase snake_case columns are not affected. Changing the naming policy affects every table that has no override, so check each resulting name, including foreign key targets.
+
+### Keep or move `quizs`
+
+The plural rule changed for the endings `x`, `z`, `ch` and `sh`. When the script runs with the new name, a missing `quizzes` is created **empty**, next to `quizs`. Your rows stay in `quizs`.
+
+**Keep the old table.** Add the override to the whole entity:
+
+```chameleon
+@table("quizs") entity Quiz {
+    id: uuid primary,
+    displayName: string @column("displayname"),
+}
+```
+
+**Move the existing table** when every client will use `quizzes`. Confirm the intended schema, look at both names and coordinate the switch with whoever writes. If both names exist, stop and reconcile them first. When only `public.quizs` exists, you can run this separately in PostgreSQL:
+
+```sql
+ALTER TABLE public."quizs" RENAME TO "quizzes";
+```
+
+Then remove the old override and use plural naming. Check row counts, dependent queries and a known record through the updated application. ChameleonDB never renames a table or copies rows for you.
+
+## 3. Review keys and generated SQL
+
+- A resolved belongs-to now contributes a foreign key on its own. Matching inverse declarations produce one constraint, and conflicts fail validation. Keep the column order of composite keys and references, and check `on delete` and `on update` against the data you hold. This applies to **new** tables only.
+- Declare `keyless;` for a table with no primary key. It has no identity for keyed reads or writes. For composite identities, pass all logical fields in an `engine.Key`. See [Row identity](/api/engine#row-identity).
+- Self-references stay inside `CREATE TABLE`. Without a cycle between distinct tables, the script is ordered `CREATE TABLE IF NOT EXISTS` statements. For a cycle between two or more tables, keep the whole `DO` block intact. It adds the delayed constraints only to tables created in that run. The delay is about DDL: row checks still apply, so a mandatory cycle can prevent the first insert. Plan a nullable edge.
+- Existing tables keep their columns, data and constraints. Check inline keys yourself: a missing self-reference or a missing foreign key on a renamed table produces no notice. A missing **delayed** constraint on a pre-existing table produces `CH001` and a message in `data.differences`. The check matches the constraint name on that table, so an equivalent constraint under another name can be reported as missing.
+
+## 4. Apply and verify
+
+```bash
+chameleon migrate --apply
+chameleon verify --json
+chameleon status --json
+```
+
+`chm2:sha256:…` covers the physical storage, the logical names and relations, and the unsupported entries. A relation rename can change the declared digest without changing storage. The content hash of each snapshot still checks the stored bytes.
+
+For a version recorded as `chm1`, `verify` shows the original digest and `older_format: true`. Comparisons recompute the digest in memory from a verified snapshot. The first eligible `migrate --apply` records the new digest in the manifest, logs the previous one, and leaves the snapshot bytes and hashes alone. A format upgrade alone does not create a version. Review any `schema_digest_error` for a snapshot that no longer validates. Never edit the manifest to force a match.
+
+Check the physical schema again and test reads and writes against the tables you meant to use.
+
+## What a rehearsal showed
+
+A project created with v1.4.1 (`quizs`, `wishs`, `owners`, a belongs-to without a has-many) was moved to this release on PostgreSQL 16:
+
+- `verify` marked the `chm1` entry with `older_format: true`, and no entry stayed in the old format after the first `migrate --apply`.
+- A preview with an unchanged schema said `up_to_date` and printed no SQL.
+- After adding one entity, `quizzes` and `wishes` appeared empty beside the old tables. The old tables kept their rows and gained no foreign key. `quizzes` got its foreign key from the belongs-to alone.
+- With `@table` and `@column` overrides, no new table was created and the data stayed where it was.
+- After a manual `RENAME` to `quizzes`, the renamed table kept its three rows.
+
+<Note>
+  This is one small project on one database version. It shows how the tool behaves, not that your database is safe to switch.
+</Note>
+
+## See also
+
+<CardGroup cols={2}>
+  <Card title="Relations" icon="diagram-project" href="/schema/relations">
+    Belongs-to, has-many, actions and composite keys
+  </Card>
+  <Card title="Migrations" icon="database" href="/guides/migrations">
+    Ordering, existing tables and `CH001`
+  </Card>
+</CardGroup>
